@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this research project, please cite the repository and the exact commit."
+title: KILOVOLT
+type: software
+authors:
+  - name: KILOVOLT contributors
+repository-code: "https://github.com/stackpiles-naka/kilovolt"
+license: Apache-2.0

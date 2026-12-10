@@ -1,0 +1,20 @@
+# Local model/checkpoint/snapshot artifacts
+*.safetensors
+*.gguf
+*.pt
+*.pth
+*.kvolt
+*.snapshot
+*.dump
+*.bin
+*.ckpt
+/models/
+/artifacts/
+/local-results/
+/build/
+/dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.env
+.env.*
