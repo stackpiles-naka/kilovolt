@@ -42,7 +42,7 @@ def load_time(trial):
     return trial["image_restore_total_s"]
 
 
-def summarize(trials, variants=VARIANTS):
+def summarize(trials, variants=VARIANTS, references=("baseline","v0")):
     by_mode = {v:[t for t in trials if t["variant"]==v] for v in variants}
     output = {}
     for variant, group in by_mode.items():
@@ -65,7 +65,7 @@ def summarize(trials, variants=VARIANTS):
             continue
         target = output[variant]
         comparisons[variant] = {}
-        for ref in ("baseline","v0"):
+        for ref in references:
             if ref not in output or variant==ref:
                 continue
             source = output[ref]
@@ -87,8 +87,9 @@ def summarize(trials, variants=VARIANTS):
     return {"variants":output,"comparisons":comparisons}
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__)
+def main(argv=None, *, experiment_id="003", variant_defaults=VARIANTS,
+         descriptions=DESCRIPTIONS, references=("baseline","v0")):
+    p = argparse.ArgumentParser(description=f"Experiment {experiment_id}: restore ablation")
     p.add_argument("--device",default="cuda:0")
     p.add_argument("--model-id",default=b.MODEL_ID)
     p.add_argument("--revision",default=r.REVISION)
@@ -97,8 +98,11 @@ def main(argv=None):
     p.add_argument("--chunk-mib",type=int,default=64)
     p.add_argument("--decode-tokens",type=int,default=128)
     p.add_argument("--timeout-s",type=int,default=600)
-    p.add_argument("--variants",nargs="+",choices=VARIANTS,default=list(VARIANTS),
+    p.add_argument("--variants",nargs="+",choices=variant_defaults,default=list(variant_defaults),
                    help="Subset for diagnostics; full ablation uses all five")
+    if experiment_id == "004":
+        p.add_argument("--staging-slots",type=int,default=4,
+                       help="Bounded staging ring slots for stage1/2/4")
     p.add_argument("--image-dir",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     args = p.parse_args(argv)
@@ -107,19 +111,23 @@ def main(argv=None):
         p.error("--device must be cuda:N")
     if not (1<=args.chunk_mib<=512 and args.trials>0 and args.timeout_s>0 and args.decode_tokens>0):
         p.error("invalid chunk size, trials, decode tokens or timeout")
+    if experiment_id == "004" and not (
+        2 <= args.staging_slots <= 8 and args.staging_slots * args.chunk_mib <= 512
+    ):
+        p.error("staging slots must be 2–8, with at most 512 MiB total staging")
     if len(set(variants))!=len(variants):
         p.error("duplicate variants")
     if args.image_dir.exists():
         p.error("--image-dir must not already exist")
     if args.model_id!=b.MODEL_ID or args.revision!=r.REVISION:
-        p.error("Experiment 003 requires the same pinned baseline model")
+        p.error(f"Experiment {experiment_id} requires the same pinned baseline model")
     report = {
-        "experiment_id":"003","schema_version":1,"status":"running",
+        "experiment_id":experiment_id,"schema_version":1,"status":"running",
         "environment":b.environment(),
         "configuration":{"device":args.device,"model_id":args.model_id,
             "requested_revision":args.revision,"dtype":"bfloat16","attention":"sdpa",
             "trials_per_variant":args.trials,"variants":list(variants),
-            "variant_descriptions":DESCRIPTIONS,"chunk_mib":args.chunk_mib,
+            "variant_descriptions":descriptions,"chunk_mib":args.chunk_mib,
             "decode_additional_tokens":args.decode_tokens,"prompt":b.PROMPT,
             "cache_state":"pre_read_attempted","batch_size":1,"concurrency":1,
             "logit_atol":r.ATOL,"logit_rtol":r.RTOL,
@@ -128,7 +136,7 @@ def main(argv=None):
             "Same v0 image format and separate allocations; no CUDA context or graph checkpoint.",
             "Serial reference is instrumented; instrumentation and final synchronization can add overhead.",
             "CPU read/hash/submit/wait durations are not GPU DMA durations; overlapping intervals must not be added to total.",
-            "Two pinned buffers overlap host preparation with DMA; file read and hash are still serial on one producer.",
+            "The v1/v3 reference uses two pinned buffers; its read and hash are serial on one producer.",
             "Meta skeleton and I/O overlap may contend for CPU/memory; timings are wall intervals, not exclusive CPU time.",
             "Pre-read attempted, cache residency/physical storage unverified; no global cache eviction.",
             "GPU readback and logit checks after inference excluded from ready/TTFT; integrity hashes during read included.",
@@ -137,9 +145,21 @@ def main(argv=None):
         ],
         "trials":[],
     }
+    if experiment_id == "004":
+        report["configuration"].update({
+            "staging_slots":args.staging_slots,"profile_skeleton":True,
+            "allocator_profile":True,"hash_algorithm":"SHA-256",
+        })
+        report["limitations"].extend([
+            "stage1/2/4 split read, ordered per-block SHA-256 and copy into separate workers; consumer waits on each DMA event while other stages run.",
+            "Hash worker times are summed wall intervals, not elapsed critical path or CPU time.",
+            "All restore variants in Experiment 004 explicitly resolve the Qwen2 class inside the measured skeleton stage; historical Experiment 003 v3 is not an exact timing reproduction.",
+            "Allocator counters describe PyTorch allocator state, not all CUDA context/driver memory.",
+            "One allocation per original storage block; allocator and direct-class skeleton optimizations are deferred.",
+        ])
     phase="resolve_model"
     try:
-        with tempfile.TemporaryDirectory(prefix="kilovolt-003-") as tmp:
+        with tempfile.TemporaryDirectory(prefix=f"kilovolt-{experiment_id}-") as tmp:
             folder,revision,weights=b.get_snapshot(args)
             report["model"]={"resolved_revision":revision,
                              "checkpoint_bytes":sum(x.stat().st_size for x in weights)}
@@ -147,6 +167,9 @@ def main(argv=None):
                  "model_id":args.model_id,"revision":revision,"decode_tokens":args.decode_tokens,
                  "image_dir":str(args.image_dir.resolve()),"chunk_mib":args.chunk_mib,
                  "reference_logits":str(Path(tmp)/"logits.f32")}
+            if experiment_id == "004":
+                cfg.update({"profile_skeleton":True,"staging_slots":args.staging_slots,
+                            "allocator_profile":True})
             phase="capture"
             print("Capture: one shared reference image",flush=True)
             report["capture"]=b.run_worker("capture",cfg,args.timeout_s,module=r.MODULE)
@@ -172,7 +195,7 @@ def main(argv=None):
                         trial["status"]="failed"
                         trial.setdefault("error",{"type":"GreedyTokenMismatch"})
                     report["trials"].append(trial)
-                    report["summary"]=summarize(report["trials"],variants)
+                    report["summary"]=summarize(report["trials"],variants,references)
                     b.atomic_json(args.output,report)
                     if trial["status"]!="success":
                         raise RuntimeError("trial failed; see report")
@@ -185,7 +208,7 @@ def main(argv=None):
         report["error"]={"type":type(exc).__name__,"stage":phase}
         traceback.print_exc()
     finally:
-        report["summary"]=summarize(report["trials"],variants)
+        report["summary"]=summarize(report["trials"],variants,references)
         b.atomic_json(args.output,report)
         print(f"Report: {args.output} ({report['status']})",flush=True)
     return 0 if report["status"]=="success" else 1

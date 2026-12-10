@@ -57,16 +57,35 @@ def worker(mode, cfg_path, out_path):
                 if manifest["source"] != source_metadata(cfg):
                     raise ValueError("image provenance or adapter version mismatch")
             def skeleton():
-                with stages.stage("model_meta_skeleton"):
+                def get_config():
                     config = AutoConfig.from_pretrained(cfg["model_dir"], local_files_only=True,
                                                         trust_remote_code=False)
                     if config.model_type != "qwen2":
                         raise ValueError("reference restore adapter supports Qwen2 only")
+                    return config
+
+                def instantiate(config):
                     with torch.device("meta"):
-                        model = AutoModelForCausalLM.from_config(
+                        return AutoModelForCausalLM.from_config(
                             config, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
                             trust_remote_code=False)
-                    image.check_skeleton(model, manifest)
+
+                with stages.stage("model_meta_skeleton"):
+                    if not cfg.get("profile_skeleton"):
+                        model = instantiate(get_config())
+                        image.check_skeleton(model, manifest)
+                    else:
+                        with stages.stage("skeleton_config"):
+                            config = get_config()
+                        with stages.stage("skeleton_class_import"):
+                            # Resolve the same class inside the timed restore boundary.
+                            from transformers import Qwen2ForCausalLM
+                        with stages.stage("skeleton_instantiation"):
+                            model = instantiate(config)
+                            image.require(type(model) is Qwen2ForCausalLM,
+                                          "unexpected model class")
+                        with stages.stage("skeleton_slot_validation"):
+                            image.check_skeleton(model, manifest)
                     return model
 
             variant = cfg.get("restore_variant")
@@ -76,10 +95,11 @@ def worker(mode, cfg_path, out_path):
                 blocks = image.load_blocks(directory, manifest, device, chunk_size, stages)
             else:
                 from kilovolt import restore_pipeline
-                if variant not in ("v0", "v1", "v2", "v3"):
+                staged = variant in ("stage1", "stage2", "stage4")
+                if variant not in ("v0", "v1", "v2", "v3") and not staged:
                     raise ValueError("unknown restore variant")
                 double = variant in ("v1", "v3")
-                overlap = variant in ("v2", "v3")
+                overlap = variant in ("v2", "v3") or staged
                 result["restore_variant"] = variant
                 metrics = result["io_metrics"] = {}
                 # Independent recorder shares the worker's monotonic origin.
@@ -89,6 +109,12 @@ def worker(mode, cfg_path, out_path):
 
                 def load():
                     with torch.cuda.device(device):
+                        if staged:
+                            from kilovolt import stage_pipeline
+                            return stage_pipeline.load_blocks(
+                                directory, manifest, device, chunk_size, io_stages,
+                                hash_workers=int(variant.removeprefix("stage")),
+                                slots=cfg["staging_slots"], metrics=metrics)
                         return restore_pipeline.load_blocks(
                             directory, manifest, device, chunk_size, io_stages,
                             pipeline=double, metrics=metrics)

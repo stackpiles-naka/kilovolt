@@ -74,3 +74,18 @@ python -m benchmarks.pipeline --device cuda:1 --local-files-only --trials 5 --de
 Use `--variants v0 v1 v2 v3` or `--trials 1` for diagnosis only, not the full comparison. CPU tests exercise both host paths and overlapping orchestration, but do not validate CUDA event/DMA behavior. The GPU run provides this validation. The report includes serial/overlapped stage intervals, CPU-side read/hash/submit/wait timing, actual bytes, bounded staging size, allocator peaks, endpoint GPU telemetry and matched-round comparisons. Do not add overlapping intervals or treat enqueue timing as DMA duration. The conventional and v0 comparison remains necessary because instrumentation itself may alter timing.
 
 See [Experiment 003](../research/experiments/003-restore-pipeline.md).
+
+## Experiment 004 — verified three-stage restore
+
+Same pinned Qwen2 model and CUDA environment, one new shared image per run.
+
+```sh
+python -m unittest discover -s tests -v
+python -m benchmarks.staged --device cuda:1 --local-files-only --trials 5 --decode-tokens 128 --chunk-mib 64 --staging-slots 4 --image-dir artifacts/experiment004-new --output local-results/experiment004-rtx3080ti.json
+```
+
+Five rotated rounds compare conventional Transformers, v3 (with the new skeleton profile), and independent reader/hash/DMA with one, two and four SHA-256 workers. The new paths use at most 4 x 64 MiB pinned staging by default (v3 uses 2 x 64 MiB); vary `--staging-slots` and `--chunk-mib` for separate diagnostics, with a 512 MiB maximum ring budget. Each original block's chunks are hashed in order by one worker. No skipped checks or changed image format. A transfer consumer waits for a CUDA event before releasing its slot; other host stages continue concurrently. Keep all failure reports.
+
+Skeleton profiling separates configuration, lazy class import, meta-model construction and slot validation, within the timed load stage. Allocator profiles record aggregate current/small/large pool allocated/reserved/active/inactive-split bytes and segment counts. Hash-worker active/wait time sums may overlap and are not critical-path time. Endpoint GPU telemetry is not a sustained workload profile. No allocator repacking, skeleton bypass, serving-capacity or cold-storage claim in this experiment. CPU CI exercises round-trip, corruption and reader-failure cancellation, not actual CUDA DMA ordering.
+
+[Experiment 004 design](../research/experiments/004-verified-stage-pipeline.md).

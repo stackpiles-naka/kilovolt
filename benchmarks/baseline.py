@@ -183,6 +183,14 @@ def gpu_metadata(torch, device):
     }
 
 
+def allocator_profile(torch, device):
+    raw = torch.cuda.memory_stats(device)
+    keys = ("allocated_bytes","reserved_bytes","active_bytes","inactive_split_bytes",
+            "allocation","active","inactive_split","segment")
+    return {key: raw[key] for name in keys for pool in ("all","large_pool","small_pool")
+            for key in (f"{name}.{pool}.current",) if key in raw}
+
+
 def model_worker(cfg, stages, result, *, loader=None, on_loaded=None,
                  on_logits=None, on_finished=None):
     with stages.stage("import_torch"):
@@ -222,6 +230,9 @@ def model_worker(cfg, stages, result, *, loader=None, on_loaded=None,
         result["gpu_after_load"] = gpu_metadata(torch, device)
         result["peak_cuda_allocated_bytes_at_ready"] = torch.cuda.max_memory_allocated(device)
         result["peak_cuda_reserved_bytes_at_ready"] = torch.cuda.max_memory_reserved(device)
+    if cfg.get("allocator_profile"):
+        with stages.stage("allocator_profile_ready"):
+            result["allocator_stats_at_ready"] = allocator_profile(torch, device)
     result["events_ns"]["ready"] = now_ns()
     if on_loaded is not None:
         on_loaded(model, device, stages, result)
@@ -258,6 +269,8 @@ def model_worker(cfg, stages, result, *, loader=None, on_loaded=None,
         result["generated_token_ids"] = torch.cat(generated, dim=1).cpu().tolist()[0]
     result["peak_cuda_allocated_bytes_total"] = torch.cuda.max_memory_allocated(device)
     result["peak_cuda_reserved_bytes_total"] = torch.cuda.max_memory_reserved(device)
+    if cfg.get("allocator_profile"):
+        result["allocator_stats_after_decode"] = allocator_profile(torch, device)
     if on_logits is not None:
         on_logits(first_logits, stages, result)
     if on_finished is not None:

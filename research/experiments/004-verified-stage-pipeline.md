@@ -1,6 +1,6 @@
 # Experiment 004 — verified three-stage pipeline and skeleton profiling
 
-Date: 2026-12-10. Status: proposed, implementation and measurements pending.
+Date: 2026-12-10. Status: first ablation implemented; GPU validation and measurements pending.
 
 ## Evidence and hypotheses
 
@@ -22,3 +22,9 @@ H1: independently scheduling reader, digest workers and transfer consumer can re
 Keep source/restore SHA-256 readback and alias/dtype/shape/stride checks, first-token logit tolerance and 129-token greedy regression, as in Experiment 003. Add concurrency/lifetime/corruption/failure-path tests. CPU CI cannot establish correctness of CUDA event ordering; require GPU validation. No measured performance result yet.
 
 For a stronger performance assessment, use a controlled quiet-host run if feasible without disrupting ongoing work; otherwise preserve normal workload conditions, explicitly report other GPU/CPU activity and retain all trials. Add repeated longer decode probes, multiple prompts and capacity tests before claiming no regression. No stopping workloads or global cache eviction as part of the benchmark. The 2 s load target requires shortening or overlapping both I/O and skeleton construction; it is not a guaranteed outcome. Compare optimized loaders before asserting research novelty.
+
+## Implementation and first run
+
+Entry point: [benchmarks.staged](../../benchmarks/staged.py). Use [commands](../../benchmarks/README.md#experiment-004--verified-three-stage-restore). The first run compares baseline, profiled v3, stage1, stage2 and stage4 (five rotated rounds, 128 additional decode tokens). All restore variants profile the same Qwen2 lazy class import inside load time, then use the usual AutoModel constructor. No direct-class fast path yet.
+
+One reader, one/two/four ordered SHA-256 workers, one transfer consumer, four reusable 64 MiB slots by default (v3 retains two slots); the consumer waits for its copy event while the other host stages run. Thread queues are bounded by acquired slots; on failure cancel, join and drain before releasing storage. Original format, byte verification and readback preserved. Hash-worker sums may overlap, and a single block remains sequential. Allocator counters diagnose the reserve overhead without changing the allocator. Separate ring-size sweeps, direct construction and allocator packing are deferred until measurements identify worthwhile changes.
