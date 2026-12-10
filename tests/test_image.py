@@ -1,5 +1,3 @@
-import copy
-import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -57,20 +55,21 @@ class ManifestTests(unittest.TestCase):
 @unittest.skipIf(torch is None,"PyTorch not installed; run in benchmark environment")
 class TensorRoundTripTests(unittest.TestCase):
     def test_roundtrip_alias_view_and_corruption(self):
-        def model():
-            m=torch.nn.Module()
-            m.a=torch.nn.Parameter(torch.arange(8,dtype=torch.float32),requires_grad=False)
-            m.tied=m.a
-            m.register_buffer("b",m.a.detach()[1::2],persistent=False)
-            m.register_buffer("c",torch.tensor([1,2,3],dtype=torch.int64))
-            m.attr=m.b
-            return m
+        def model(device="cpu"):
+            with torch.device(device):
+                m=torch.nn.Module()
+                m.a=torch.nn.Parameter(torch.arange(8,dtype=torch.float32),requires_grad=False)
+                m.tied=m.a
+                m.register_buffer("b",m.a.detach()[1::2],persistent=False)
+                m.register_buffer("c",torch.tensor([1,2,3],dtype=torch.int64))
+                m.attr=m.b
+                return m
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"image"
             src=model()
             m=image.capture(src,path,"cpu",{"test_cpu":True},7)
             self.assertEqual(len(m["blocks"]),2)
-            dst=model()
+            dst=model('meta')
             blocks=image.load_blocks(path,image.load_manifest(path),"cpu",5,Stages())
             image.bind(dst,m,blocks)
             self.assertTrue(image.verify_readback(dst,m,"cpu",3)["bitwise_storage_equal"])

@@ -51,7 +51,7 @@ No GPU or model download is required for these tests.
 
 ## Experiment 002 — capture / restore reference
 
-Run in the same CUDA-enabled Python environment as Experiment 001. Use the original model revision (default), and enough free local disk for approximately 3.1 GB of image data in addition to the cached checkpoint. The image directory must be new on every run. CPU tests in this environment include the actual storage/view round trip; CI without PyTorch skips that test.
+Run in the same CUDA-enabled Python environment as Experiment 001. Use the original model revision (default), and enough free local disk for approximately 3.1 GB of image data in addition to the cached checkpoint. The image directory must be new on every run. CPU tests include the actual storage/view round trip using a meta-device skeleton, both in the benchmark environment and the single Ubuntu CPU-PyTorch CI job.
 
 ```sh
 python -m unittest discover -s tests -v

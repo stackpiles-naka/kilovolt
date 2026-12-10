@@ -3,7 +3,19 @@ name: CPU checks
 on:
   push:
     branches: [main, develop]
+    paths:
+      - 'benchmarks/**/*.py'
+      - 'kilovolt/**/*.py'
+      - 'tests/**/*.py'
+      - 'requirements-benchmark.txt'
+      - '.github/workflows/checks.yml'
   pull_request:
+    paths:
+      - 'benchmarks/**/*.py'
+      - 'kilovolt/**/*.py'
+      - 'tests/**/*.py'
+      - 'requirements-benchmark.txt'
+      - '.github/workflows/checks.yml'
   workflow_dispatch:
 
 permissions:
@@ -12,11 +24,14 @@ permissions:
 jobs:
   baseline:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m compileall -q benchmarks tests
+      - run: python -m pip install "numpy>=1.26,<3"
+      - run: python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -c "import torch; print(torch.__version__)"
+      - run: python -m compileall -q benchmarks kilovolt tests
       - run: python -m unittest discover -s tests -v
