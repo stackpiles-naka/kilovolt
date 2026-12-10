@@ -4,7 +4,7 @@
 
 KILOVOLT is an open research project exploring how to persist the *result* of model loading, rather than repeatedly reconstruct an inference-ready model from its distribution checkpoint.
 
-**Status: Phase 1/2 — RTX 3080 Ti reference capture/restore validated.** Five restores verified all captured GPU storage bytes and aliases; fixed-prompt first-token logits matched exactly. Median model load: 6.550 s conventional vs 5.920 s KILOVOLT v0 (1.106x). Throughput/memory preservation, cross-GPU compatibility and novelty remain unvalidated. [Results and limitations](research/results/002-rtx3080ti.md).
+**Status: Phase 1/2 with early Phase 4 optimization.** Experiment 003 on RTX 3080 Ti: median model load 5.940 s (Transformers) vs 3.307 s (KILOVOLT v3), **1.796x faster** (44.33% shorter). All 20 restore trials verified every captured storage byte and alias; first-token logits and 129 greedy tokens matched the fixed-prompt reference in all 25 comparison trials. Decode medians were similar, but memory overhead and throughput noninferiority, optimized-loader comparisons, cross-GPU portability and novelty remain open. [Results and limitations](research/results/003-rtx3080ti.md).
 
 [日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md) · [Run experiments](benchmarks/README.md)
 
@@ -41,7 +41,8 @@ Compare against optimized existing loaders and, where supported, NVIDIA Snapshot
 - [Hypotheses](research/hypotheses.md)
 - [Experiment 001 plan](research/experiments/001-baseline.md) and [RTX 3080 Ti results](research/results/001-rtx3080ti.md)
 - [Experiment 002: reference restore](research/experiments/002-restore-v0.md) and [RTX 3080 Ti results](research/results/002-rtx3080ti.md)
-- [Experiment 003: restore pipeline plan](research/experiments/003-restore-pipeline.md)
+- [Experiment 003: restore pipeline](research/experiments/003-restore-pipeline.md) and [RTX 3080 Ti results](research/results/003-rtx3080ti.md)
+- [Experiment 004: verified three-stage pipeline plan](research/experiments/004-verified-stage-pipeline.md)
 - [Decision log](research/decisions/0001-scope.md)
 - [Results policy](research/results/README.md)
 

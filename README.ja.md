@@ -4,9 +4,9 @@
 
 モデルの配布ファイルから毎回推論用の状態を構築する代わりに、ロード後の不変なモデルストレージを保存し、次回起動時に復元する方法を研究します。
 
-**現在：Phase 1/2。RTX 3080 TiでGPUストレージの保存・別プロセス復元に成功しました。5回すべてで全対象バイト・共有参照が一致。固定プロンプトの初回Logitsの最大絶対誤差は0.0。モデルロード中央値は6.550秒から5.920秒（1.106倍）。推論性能・メモリ維持、異種GPU間互換性、新規性の実証は今後の課題です。**
+**現在：Phase 1/2およびPhase 4の先行最適化。実験003でRTX 3080 Tiのモデルロード中央値を5.940秒から3.307秒（1.796倍、44.33%短縮）に改善。復元20試行すべてで全対象バイト・共有参照が一致し、比較25試行の初回Logitsと固定プロンプトの129生成トークンも一致しました。推論性能の非劣性・メモリ維持・最適化済みローダーとの比較・異種GPU間互換性・新規性の実証は未完了です。**
 
-[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験の実行手順](benchmarks/README.md) | [実験001の結果](research/results/001-rtx3080ti.md) | [実験002の結果](research/results/002-rtx3080ti.md) | [実験003の計画](research/experiments/003-restore-pipeline.md)
+[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験の実行手順](benchmarks/README.md) | [実験001の結果](research/results/001-rtx3080ti.md) | [実験002の結果](research/results/002-rtx3080ti.md) | [実験003の結果](research/results/003-rtx3080ti.md) | [実験004の計画](research/experiments/004-verified-stage-pipeline.md)
 
 ## 検証する仮説
 

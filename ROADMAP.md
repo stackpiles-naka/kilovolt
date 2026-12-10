@@ -1,6 +1,6 @@
 # Research roadmap
 
-Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/results/002-rtx3080ti.md) same-GPU round trip passed; broader regression/performance/capacity and portability are open. [Experiment 003](research/experiments/003-restore-pipeline.md) optimization ablation is implemented; GPU measurements pending, overlapping early Phase 4 work. Phases 3–8 are not complete.
+Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/results/002-rtx3080ti.md) same-GPU round trip passed; broader regression/performance/capacity and portability are open. [Experiment 003](research/results/003-rtx3080ti.md) optimization ablation passed all 25 trials, with 1.796x median model-load speedup in v3. [Experiment 004](research/experiments/004-verified-stage-pipeline.md) targets verified read/hash/transfer overlap and skeleton profiling, continuing early Phase 4 work. Phases 3–8 are not complete.
 
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
