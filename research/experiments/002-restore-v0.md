@@ -1,6 +1,6 @@
 # Experiment 002 — post-load storage capture and fresh-process restore
 
-Status: reference implementation, GPU validation pending. Phase 1 remains partially open; this experiment overlaps the first Phase 2 feasibility study. [Experiment 001 result](../results/001-rtx3080ti.md).
+Status: reference implementation, same-GPU feasibility validated (2026-12-10). See [RTX 3080 Ti results](../results/002-rtx3080ti.md). Phase 1 remains partially open; this experiment overlaps the first Phase 2 feasibility study. [Experiment 001 result](../results/001-rtx3080ti.md).
 
 ## Question
 Can an initialized Qwen2.5-1.5B BF16 model's actual GPU storage be restored in a new process, with unchanged bytes, aliases, logits and generation, more quickly than the conventional loader?

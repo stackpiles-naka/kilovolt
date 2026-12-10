@@ -4,9 +4,9 @@
 
 モデルの配布ファイルから毎回推論用の状態を構築する代わりに、ロード後の不変なモデルストレージを保存し、次回起動時に復元する方法を研究します。
 
-**現在：Phase 1/2。RTX 3080 Tiの初期ベースライン測定済み。保存・復元の参照実装を追加し、GPU実機での往復検証は未実施です。高速化効果・GPU間互換性・新規性は未検証です。**
+**現在：Phase 1/2。RTX 3080 TiでGPUストレージの保存・別プロセス復元に成功しました。5回すべてで全対象バイト・共有参照が一致。固定プロンプトの初回Logitsの最大絶対誤差は0.0。モデルロード中央値は6.550秒から5.920秒（1.106倍）。推論性能・メモリ維持、異種GPU間互換性、新規性の実証は今後の課題です。**
 
-[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験の実行手順](benchmarks/README.md) | [実験001の結果](research/results/001-rtx3080ti.md) | [実験002](research/experiments/002-restore-v0.md)
+[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験の実行手順](benchmarks/README.md) | [実験001の結果](research/results/001-rtx3080ti.md) | [実験002の結果](research/results/002-rtx3080ti.md) | [実験003の計画](research/experiments/003-restore-pipeline.md)
 
 ## 検証する仮説
 
@@ -14,7 +14,7 @@
 - GPU固有のメモリ配置と共通の重み表現を分離し、互換性に応じて再利用・変換・通常ロードを選択できる。
 - DGX Sparkの共有物理メモリを活用し、実際に利用できるメモリマッピング方式で余分なコピーを削減できる。
 
-対象はまずRTX 3080 Ti、RTX 4090、DGX Spark。精度や定常推論性能、同時処理能力を落とさず高速化することを目標とします。Linuxを先行検証し、Windowsは対応目標です。
+対象はまずRTX 3080 Ti、RTX 4090、DGX Spark。精度や定常推論性能、同時処理能力を落とさず高速化することを目標とします。初期検証はWindows上のRTX 3080 Tiで実施し、Linuxと幅広いWindows環境への対応を目指します。
 
 先行研究の高速ローダーやNVIDIA Snapshotとの差別化は実験を通して評価し、既に知られている技術を新規発明と主張しません。成功・失敗の双方を記録します。
 

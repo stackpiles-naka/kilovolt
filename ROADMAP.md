@@ -1,6 +1,6 @@
 # Research roadmap
 
-Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/experiments/002-restore-v0.md) reference implemented; GPU validation pending. Phases 3–8 are proposals.
+Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/results/002-rtx3080ti.md) same-GPU round trip passed; broader regression/performance/capacity and portability are open. [Experiment 003](research/experiments/003-restore-pipeline.md) is the proposed optimization ablation, overlapping early Phase 4 work. Phases 3–8 are not complete.
 
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
@@ -16,4 +16,4 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 Start with a small dense model that fits all target devices, then larger dense/MoE models as hardware allows. Do not require a specific engine or a specific model architecture for the core format. Full-process snapshots and compression are optional later investigations, not prerequisites.
 
-No fixed speedup target is asserted before baselines. Select a quantitative performance target after Phase 1; retain all baseline results.
+After Experiment 001, an exploratory <=2 s weight-restore target was set for this small model. It is not yet achieved or guaranteed. Retain all baseline results.
