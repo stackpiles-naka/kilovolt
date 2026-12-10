@@ -4,9 +4,9 @@
 
 モデルの配布ファイルから毎回推論用の状態を構築する代わりに、ロード後の不変なモデルストレージを保存し、次回起動時に復元する方法を研究します。
 
-**現在：Phase 1（ベースライン測定）。初期ベンチマークとCPUテストを実装済み。GPU実測・復元処理・高速化効果・GPU間互換性・新規性は未検証です。**
+**現在：Phase 1/2。RTX 3080 Tiの初期ベースライン測定済み。保存・復元の参照実装を追加し、GPU実機での往復検証は未実施です。高速化効果・GPU間互換性・新規性は未検証です。**
 
-[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験001の実行手順](benchmarks/README.md)
+[English](README.md) | [研究計画](ROADMAP.md) | [先行研究](docs/related-work.md) | [実験の実行手順](benchmarks/README.md) | [実験001の結果](research/results/001-rtx3080ti.md) | [実験002](research/experiments/002-restore-v0.md)
 
 ## 検証する仮説
 

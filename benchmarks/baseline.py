@@ -183,7 +183,8 @@ def gpu_metadata(torch, device):
     }
 
 
-def model_worker(cfg, stages, result):
+def model_worker(cfg, stages, result, *, loader=None, on_loaded=None,
+                 on_logits=None, on_finished=None):
     with stages.stage("import_torch"):
         import torch
     with stages.stage("import_transformers"):
@@ -200,16 +201,18 @@ def model_worker(cfg, stages, result):
     with stages.stage("tokenizer"):
         tokenizer = AutoTokenizer.from_pretrained(
             cfg["model_dir"], local_files_only=True, trust_remote_code=False)
-    with stages.stage("model_from_pretrained"):
-        # This is a combined stage, NOT a measurement of pure file I/O.
-        # Loading, allocation, conversion and placement may overlap internally.
-        model = AutoModelForCausalLM.from_pretrained(
-            cfg["model_dir"], local_files_only=True, trust_remote_code=False,
-            use_safetensors=True, torch_dtype=torch.bfloat16,
-            device_map={"": cfg["device"]}, low_cpu_mem_usage=True,
-            attn_implementation="sdpa")
-        model.eval()
-        torch.cuda.synchronize(device)
+    if loader is None:
+        with stages.stage("model_from_pretrained"):
+            # Combined stage: I/O, allocation, conversion and placement may overlap.
+            model = AutoModelForCausalLM.from_pretrained(
+                cfg["model_dir"], local_files_only=True, trust_remote_code=False,
+                use_safetensors=True, torch_dtype=torch.bfloat16,
+                device_map={"": cfg["device"]}, low_cpu_mem_usage=True,
+                attn_implementation="sdpa")
+            model.eval()
+            torch.cuda.synchronize(device)
+    else:
+        model = loader(torch, device, stages, result)
     with stages.stage("validate_placement"):
         params = list(model.parameters())
         if not params or any(p.device != device for p in params):
@@ -220,6 +223,8 @@ def model_worker(cfg, stages, result):
         result["peak_cuda_allocated_bytes_at_ready"] = torch.cuda.max_memory_allocated(device)
         result["peak_cuda_reserved_bytes_at_ready"] = torch.cuda.max_memory_reserved(device)
     result["events_ns"]["ready"] = now_ns()
+    if on_loaded is not None:
+        on_loaded(model, device, stages, result)
     with stages.stage("tokenize_and_place_input"):
         inputs = tokenizer(PROMPT, return_tensors="pt")
         ids = inputs["input_ids"].to(device)
@@ -231,6 +236,7 @@ def model_worker(cfg, stages, result):
             out = model(input_ids=ids, attention_mask=mask, use_cache=True)
             token = out.logits[:, -1, :].argmax(dim=-1, keepdim=True)
             cache = out.past_key_values
+            first_logits = out.logits[:, -1, :].detach() if on_logits is not None else None
             del out
             torch.cuda.synchronize(device)
         result["events_ns"]["first_token"] = now_ns()
@@ -252,6 +258,10 @@ def model_worker(cfg, stages, result):
         result["generated_token_ids"] = torch.cat(generated, dim=1).cpu().tolist()[0]
     result["peak_cuda_allocated_bytes_total"] = torch.cuda.max_memory_allocated(device)
     result["peak_cuda_reserved_bytes_total"] = torch.cuda.max_memory_reserved(device)
+    if on_logits is not None:
+        on_logits(first_logits, stages, result)
+    if on_finished is not None:
+        on_finished(model, device, stages, result)
 
 
 def transfer_worker(cfg, stages, result):
@@ -309,15 +319,17 @@ def worker_main(mode, cfg_path, out_path):
     return 0 if result["status"] == "success" else 1
 
 
-def run_worker(mode, cfg, timeout_s):
+def run_worker(mode, cfg, timeout_s, *, module=None):
     with tempfile.TemporaryDirectory(prefix="kilovolt-") as d:
         cfg_path, out_path = Path(d) / "config.json", Path(d) / "worker.json"
         atomic_json(cfg_path, cfg)
         launch = now_ns()
         try:
+            command = ([sys.executable, "-m", module] if module else
+                       [sys.executable, str(Path(__file__).resolve())])
             proc = subprocess.run(
-                [sys.executable, str(Path(__file__).resolve()), "--worker", mode,
-                 str(cfg_path), str(out_path)], timeout=timeout_s)
+                [*command, "--worker", mode, str(cfg_path), str(out_path)],
+                timeout=timeout_s, cwd=Path(__file__).resolve().parent.parent)
             code = proc.returncode
             result = (json.loads(out_path.read_text(encoding="utf-8"))
                       if out_path.is_file() else {

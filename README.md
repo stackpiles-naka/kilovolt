@@ -4,9 +4,9 @@
 
 KILOVOLT is an open research project exploring how to persist the *result* of model loading, rather than repeatedly reconstruct an inference-ready model from its distribution checkpoint.
 
-**Status: Phase 1 — baseline measurement.** The initial benchmark harness and CPU checks are implemented. GPU measurements, image restoration, cross-GPU compatibility and novelty claims remain unvalidated.
+**Status: Phase 1/2 — initial RTX 3080 Ti baseline measured; reference image capture/restore implemented, GPU round-trip validation pending.** Cross-GPU compatibility, speedup and novelty claims remain unvalidated.
 
-[日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md) · [Run Experiment 001](benchmarks/README.md)
+[日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md) · [Run experiments](benchmarks/README.md)
 
 ## Research questions
 
@@ -39,7 +39,8 @@ Compare against optimized existing loaders and, where supported, NVIDIA Snapshot
 ## Research record
 
 - [Hypotheses](research/hypotheses.md)
-- [Experiment 001 plan](research/experiments/001-baseline.md)
+- [Experiment 001 plan](research/experiments/001-baseline.md) and [RTX 3080 Ti results](research/results/001-rtx3080ti.md)
+- [Experiment 002: reference restore](research/experiments/002-restore-v0.md)
 - [Decision log](research/decisions/0001-scope.md)
 - [Results policy](research/results/README.md)
 

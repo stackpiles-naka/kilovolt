@@ -1,6 +1,6 @@
 # Research roadmap
 
-Status as of 2026-12-10: Phase 0 design recorded. Phase 1 reference harness implemented; GPU measurements and controlled storage/loader comparisons pending. Phases 2–8 are proposals. See [Experiment 001](research/experiments/001-baseline.md).
+Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/experiments/002-restore-v0.md) reference implemented; GPU validation pending. Phases 3–8 are proposals.
 
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |

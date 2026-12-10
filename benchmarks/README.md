@@ -48,3 +48,16 @@ python -m unittest discover -s tests -v
 ```
 
 No GPU or model download is required for these tests.
+
+## Experiment 002 — capture / restore reference
+
+Run in the same CUDA-enabled Python environment as Experiment 001. Use the original model revision (default), and enough free local disk for approximately 3.1 GB of image data in addition to the cached checkpoint. The image directory must be new on every run. CPU tests in this environment include the actual storage/view round trip; CI without PyTorch skips that test.
+
+```sh
+python -m unittest discover -s tests -v
+python -m benchmarks.restore --device cuda:1 --local-files-only --trials 5 --image-dir artifacts/experiment002-rtx3080ti --output local-results/experiment002-rtx3080ti.json
+```
+
+Use the actual CUDA-visible device index. Omit --local-files-only only if the pinned model is not cached. On failure, retain the report and use a different image directory for a retry. The reference captures immutable model storage (including RoPE buffers), not process state, and restores without opening checkpoint weight files in the restore worker. The supervisor resolves the local checkpoint to run the conventional comparison. Full image hashes are checked during restore, and actual bound storage is checked after inference. Both conditions use fresh processes and alternating order with pre-read attempts; no system-wide cache eviction. Capture time is separate; verification after inference is not part of ready/TTFT. The image is local only and must not be committed.
+
+See [Experiment 002](../research/experiments/002-restore-v0.md) for scope and limitations.
