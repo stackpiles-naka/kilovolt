@@ -4,9 +4,9 @@
 
 KILOVOLT is an open research project exploring how to persist the *result* of model loading, rather than repeatedly reconstruct an inference-ready model from its distribution checkpoint.
 
-**Status: Phase 0 — research design.** No implementation, performance results, cross-GPU compatibility or novelty claims have been validated yet.
+**Status: Phase 1 — baseline measurement.** The initial benchmark harness and CPU checks are implemented. GPU measurements, image restoration, cross-GPU compatibility and novelty claims remain unvalidated.
 
-[日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md)
+[日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md) · [Run Experiment 001](benchmarks/README.md)
 
 ## Research questions
 

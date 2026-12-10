@@ -1,6 +1,6 @@
 # Research roadmap
 
-Status as of 2026-12-10: Phase 0 design; phases below are proposals, not completed work.
+Status as of 2026-12-10: Phase 0 design recorded. Phase 1 reference harness implemented; GPU measurements and controlled storage/loader comparisons pending. Phases 2–8 are proposals. See [Experiment 001](research/experiments/001-baseline.md).
 
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
