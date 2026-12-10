@@ -61,3 +61,16 @@ python -m benchmarks.restore --device cuda:1 --local-files-only --trials 5 --ima
 Use the actual CUDA-visible device index. Omit --local-files-only only if the pinned model is not cached. On failure, retain the report and use a different image directory for a retry. The reference captures immutable model storage (including RoPE buffers), not process state, and restores without opening checkpoint weight files in the restore worker. The supervisor resolves the local checkpoint to run the conventional comparison. Full image hashes are checked during restore, and actual bound storage is checked after inference. Both conditions use fresh processes and alternating order with pre-read attempts; no system-wide cache eviction. Capture time is separate; verification after inference is not part of ready/TTFT. The image is local only and must not be committed.
 
 See [Experiment 002](../research/experiments/002-restore-v0.md) for scope and limitations.
+
+## Experiment 003 — pipeline ablation
+
+Use the same CUDA Python environment and pinned model revision. A fresh image directory is required. The harness captures once, then rotates five variants through five positions per round: conventional, instrumented serial v0, double-buffered v1, overlapping skeleton v2, combined v3. The default is five rounds, with 128 additional greedy decode tokens per worker. Each trial is a fresh process; full hash validation and bound GPU readback remain mandatory.
+
+```sh
+python -m unittest discover -s tests -v
+python -m benchmarks.pipeline --device cuda:1 --local-files-only --trials 5 --decode-tokens 128 --image-dir artifacts/experiment003-new --output local-results/experiment003-rtx3080ti.json
+```
+
+Use `--variants v0 v1 v2 v3` or `--trials 1` for diagnosis only, not the full comparison. CPU tests exercise both host paths and overlapping orchestration, but do not validate CUDA event/DMA behavior. The GPU run provides this validation. The report includes serial/overlapped stage intervals, CPU-side read/hash/submit/wait timing, actual bytes, bounded staging size, allocator peaks, endpoint GPU telemetry and matched-round comparisons. Do not add overlapping intervals or treat enqueue timing as DMA duration. The conventional and v0 comparison remains necessary because instrumentation itself may alter timing.
+
+See [Experiment 003](../research/experiments/003-restore-pipeline.md).

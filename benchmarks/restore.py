@@ -56,17 +56,56 @@ def worker(mode, cfg_path, out_path):
                 manifest = image.load_manifest(directory)
                 if manifest["source"] != source_metadata(cfg):
                     raise ValueError("image provenance or adapter version mismatch")
-            with stages.stage("model_meta_skeleton"):
-                config = AutoConfig.from_pretrained(cfg["model_dir"], local_files_only=True,
-                                                    trust_remote_code=False)
-                if config.model_type != "qwen2":
-                    raise ValueError("reference restore adapter supports Qwen2 only")
-                with torch.device("meta"):
-                    model = AutoModelForCausalLM.from_config(
-                        config, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
-                        trust_remote_code=False)
-                image.check_skeleton(model, manifest)
-            blocks = image.load_blocks(directory, manifest, device, chunk_size, stages)
+            def skeleton():
+                with stages.stage("model_meta_skeleton"):
+                    config = AutoConfig.from_pretrained(cfg["model_dir"], local_files_only=True,
+                                                        trust_remote_code=False)
+                    if config.model_type != "qwen2":
+                        raise ValueError("reference restore adapter supports Qwen2 only")
+                    with torch.device("meta"):
+                        model = AutoModelForCausalLM.from_config(
+                            config, torch_dtype=torch.bfloat16, attn_implementation="sdpa",
+                            trust_remote_code=False)
+                    image.check_skeleton(model, manifest)
+                    return model
+
+            variant = cfg.get("restore_variant")
+            if variant is None:
+                # Preserve the original Experiment 002 path.
+                model = skeleton()
+                blocks = image.load_blocks(directory, manifest, device, chunk_size, stages)
+            else:
+                from kilovolt import restore_pipeline
+                if variant not in ("v0", "v1", "v2", "v3"):
+                    raise ValueError("unknown restore variant")
+                double = variant in ("v1", "v3")
+                overlap = variant in ("v2", "v3")
+                result["restore_variant"] = variant
+                metrics = result["io_metrics"] = {}
+                # Independent recorder shares the worker's monotonic origin.
+                # No writes to the main stage tracker from another thread.
+                io_stages = b.Stages()
+                io_stages.started_ns = stages.started_ns
+
+                def load():
+                    with torch.cuda.device(device):
+                        return restore_pipeline.load_blocks(
+                            directory, manifest, device, chunk_size, io_stages,
+                            pipeline=double, metrics=metrics)
+
+                try:
+                    if overlap:
+                        with stages.stage("overlapped_skeleton_and_io"):
+                            model, blocks = restore_pipeline.overlapped(skeleton, load)
+                    else:
+                        model = skeleton()
+                        blocks = load()
+                finally:
+                    stages.intervals.extend(io_stages.intervals)
+                    stages.intervals.sort(key=lambda row: row["start_s"])
+                    failed_io = [row["name"] for row in io_stages.intervals if row["status"]=="failed"]
+                    if failed_io:
+                        stages.current = failed_io[-1]
             with stages.stage("image_bind_and_validate"):
                 image.bind(model, manifest, blocks)
                 image.validate_bound(model, manifest, device)
