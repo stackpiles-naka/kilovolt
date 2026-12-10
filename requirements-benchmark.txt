@@ -1,0 +1,6 @@
+# Install a CUDA-enabled PyTorch build for the target machine separately.
+# DGX Spark: prefer NVIDIA's supported ARM64/PyTorch environment.
+transformers>=4.48,<6
+accelerate>=1.0,<2
+safetensors>=0.5,<1
+huggingface-hub>=0.26,<2
