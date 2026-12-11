@@ -111,7 +111,7 @@ def _kilovolt_inventory_scope(fn):
     return "".join(lines)
 
 
-def prepare(image, directory, *, rebind=False):
+def prepare(image, directory, *, rebind=False, fast=False):
     cid = docker("create", "--pull=never", "--network", "none",
                  "--entrypoint", "python3", image, "-c", "pass")
     originals = {}
@@ -123,6 +123,11 @@ def prepare(image, directory, *, rebind=False):
             if digest(payload) != expected:
                 raise RuntimeError("source hash mismatch: " + rel)
             originals[rel] = payload.decode("utf-8")
+        if fast:
+            rel = "model_loader/weight_utils.py"
+            dest = directory / "weight_utils.py"
+            docker("cp", f"{cid}:{ROOT}/{rel}", str(dest))
+            originals[rel] = dest.read_text(encoding="utf-8")
     finally:
         docker("rm", "-f", cid)
     mounts, hashes = [], {}
@@ -134,6 +139,16 @@ def prepare(image, directory, *, rebind=False):
             source = patch_rebind(source)
         compile(source, str(path), "exec")
         path.write_text(source, encoding="utf-8")
+        path.chmod(0o644)
+        hashes[rel] = digest(path.read_bytes())
+        mounts += ["--mount", f"type=bind,src={path},dst={ROOT}/{rel},readonly"]
+    if fast:
+        from benchmarks.sglang_wide_fast import patch_weight_utils
+        rel = "model_loader/weight_utils.py"
+        path = directory / "weight_utils.py"
+        original_hash = digest(path.read_bytes())
+        patched = patch_weight_utils(originals[rel])
+        path.write_text(patched, encoding="utf-8")
         path.chmod(0o644)
         hashes[rel] = digest(path.read_bytes())
         mounts += ["--mount", f"type=bind,src={path},dst={ROOT}/{rel},readonly"]
@@ -152,6 +167,8 @@ def prepare(image, directory, *, rebind=False):
                                  "truncated": stop < node.end_lineno,
                                  "source": "".join(lines[node.lineno-1:stop])})
         notes[rel] = snippets
+    if fast:
+        notes["weight_utils_original_sha256"] = original_hash
     return mounts, hashes, notes
 
 
@@ -166,12 +183,16 @@ def main():
     modes.add_argument("--sample-rebind", type=pathlib.Path, help="006c: completed 006b-r2 report directory")
     modes.add_argument("--wide-capture", action="store_true", help="006c-wide: capture 40 MoE / 30 GDN layers")
     modes.add_argument("--wide-rebind", type=pathlib.Path, help="006c-wide: completed wide capture report")
+    p.add_argument("--wide-fast", action="store_true", help="006c: certified selective and pipelined wide restore")
     args = p.parse_args()
+    if args.wide_fast and args.wide_rebind is None:
+        p.error("--wide-fast requires --wide-rebind")
+    fast = args.wide_fast
     out = args.output_dir.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = "006c-wide-fast" if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -203,6 +224,7 @@ def main():
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
+        checkpoint_files = checkpoint_before = None
         if wide:
             import shutil
             from benchmarks.sglang_wide_storage import validate_index, TOTAL_BYTES
@@ -228,6 +250,14 @@ def main():
                                  "--env", "KILOVOLT_WIDE_INDEX_SHA256=" + index_digest,
                                  "--mount", f"type=bind,src={prior / 'wide-image'},dst=/kilovolt-wide,readonly"]
                 status["wide_index_sha256"] = index_digest
+                if fast:
+                    from benchmarks.sglang_wide_fast import INDEX_SHA256, checkpoint_fingerprint
+                    if index_digest != INDEX_SHA256:
+                        raise RuntimeError("fast experiment requires the exact verified 006c-wide image")
+                    print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT_BEGIN", flush=True)
+                    checkpoint_files, checkpoint_before, fingerprint = checkpoint_fingerprint(weights)
+                    status["checkpoint_preflight"] = fingerprint
+                    print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT", json.dumps(fingerprint), flush=True)
         if rebind and not wide:
             from benchmarks.sglang_sample_rebind import check_manifest
             prior = args.sample_rebind.resolve(strict=True)
@@ -248,12 +278,12 @@ def main():
                 raise RuntimeError("sample checkpoint config mismatch")
         with tempfile.TemporaryDirectory(prefix="kilovolt-" + experiment + "-") as tmp:
             tmp = pathlib.Path(tmp)
-            mounts, hashes, notes = prepare(IMAGE, tmp, rebind=rebind)
+            mounts, hashes, notes = prepare(IMAGE, tmp, rebind=rebind, fast=fast)
             status["patched_source_sha256"] = hashes
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
-            probe = pathlib.Path(__file__).with_name("sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            probe = pathlib.Path(__file__).with_name("sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
             if wide:
                 pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
                 (probe_dir / "sample_rebind.py").write_bytes(pilot.read_bytes())
@@ -264,6 +294,17 @@ def main():
                 status["storage_sample_sha256"] = digest(sample_file.read_bytes())
             (probe_dir / "inventory.py").write_bytes(probe.read_bytes())
             status["probe_sha256"] = digest(probe.read_bytes())
+            if fast:
+                wide_file = pathlib.Path(__file__).with_name("sglang_wide_storage.py")
+                (probe_dir / "wide_storage.py").write_bytes(wide_file.read_bytes())
+                package = probe_dir / "kilovolt"
+                package.mkdir()
+                source_package = pathlib.Path(__file__).resolve().parent.parent / "kilovolt"
+                status["pipeline_sources_sha256"] = {}
+                for name in ("__init__.py", "image.py", "stage_pipeline.py"):
+                    payload = (source_package / name).read_bytes()
+                    (package / name).write_bytes(payload)
+                    status["pipeline_sources_sha256"][name] = digest(payload)
             cache = tmp / "cache"
             cache.mkdir(mode=0o777)
             cache.chmod(0o777)
@@ -273,6 +314,37 @@ def main():
             user = docker("image", "inspect", "--format", "{{.Config.User}}", IMAGE)
             if user not in ("", "root", "0", "0:0"):
                 raise RuntimeError("non-root image user: output mount needs explicit ownership setup")
+            if fast:
+                from benchmarks.sglang_wide_fast import file_signatures
+                audit_name = name + "-audit"
+                print("KILOVOLT_FAST_SOURCE_CERTIFICATION_BEGIN", flush=True)
+                try:
+                    audit_log = docker(
+                        "run", "--rm", "--name", audit_name, "--pull=never", "--network", "none",
+                        "--env", "CUDA_VISIBLE_DEVICES=", "--env", "NVIDIA_VISIBLE_DEVICES=void",
+                        "--entrypoint", "python3", *image_mounts,
+                        "--mount", f"type=bind,src={weights},dst=/weights,readonly",
+                        "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
+                        IMAGE, "-u", "/kilovolt-probe/inventory.py", "audit", timeout=args.timeout)
+                    (out / "audit.log").write_text(audit_log + "\n")
+                    lines = [x for x in audit_log.splitlines() if x.startswith("KILOVOLT_FAST_AUDIT ")]
+                    if len(lines) != 1:
+                        raise RuntimeError("missing source certification result")
+                    audit = json.loads(lines[0].split(" ", 1)[1])
+                    if audit["status"] != "certified" or audit["verified_bytes"] != TOTAL_BYTES or audit["index_sha256"] != index_digest:
+                        raise RuntimeError("source certification incomplete")
+                    status["source_certification"] = audit
+                    print("KILOVOLT_FAST_SOURCE_CERTIFIED", audit["verified_bytes"], audit["audit_seconds"], flush=True)
+                except Exception as exc:
+                    if not (out / "audit.log").exists():
+                        (out / "audit.log").write_text(type(exc).__name__ + ": " + str(exc) + "\n")
+                    raise
+                finally:
+                    docker("rm", "-f", audit_name, check=False)
+                if file_signatures(checkpoint_files) != checkpoint_before:
+                    raise RuntimeError("checkpoint changed during certification")
+                if available_gib() < 105:
+                    raise RuntimeError("insufficient host memory after certification")
             t = time.monotonic()
             cid = docker(
                 "create", "--name", name, "--pull=never", "--gpus", "all",
@@ -368,6 +440,10 @@ def main():
                     raise
                 finally:
                     docker("rm", "-f", name, check=False)
+            if fast:
+                if file_signatures(checkpoint_files) != checkpoint_before:
+                    raise RuntimeError("checkpoint changed during serving experiment")
+                status["checkpoint_stat_guard_passed"] = True
             status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
                           experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
@@ -378,7 +454,7 @@ def main():
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print(("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":

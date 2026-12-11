@@ -434,6 +434,41 @@ def capture(runner, role, output_dir):
     write_report(out / "target.json", {"schema": ROLE_SCHEMA, "role": role, "summary": result})
 
 
+def bind_views(manifest, raw):
+    """Reconstruct and verify typed views over already restored byte storages."""
+    import torch
+    objects, views = {}, {}
+    with torch.no_grad():
+        for v in manifest["views"]:
+            if v["object"] not in objects:
+                data = raw[v["block"]]
+                dtype = getattr(torch, v["dtype"].removeprefix("torch."))
+                typed = torch.empty(0, dtype=dtype, device=data.device).set_(
+                    data.untyped_storage(), v["byte_offset"] // DTYPE_BYTES[v["dtype"]],
+                    tuple(v["shape"]), tuple(v["stride"])
+                )
+                if v["kind"] == "parameter":
+                    typed = torch.nn.Parameter(typed, requires_grad=v["requires_grad"])
+                objects[v["object"]] = typed
+            views[v["path"]] = objects[v["object"]]
+    if len({t.untyped_storage()._cdata for t in raw}) != len(raw):
+        fail("unexpected alias across independent blocks")
+    if len({id(t) for t in views.values()}) != len(objects):
+        fail("unexpected object alias")
+    for v in manifest["views"]:
+        t = views[v["path"]]
+        b = manifest["blocks"][v["block"]]
+        if (t.untyped_storage()._cdata != raw[v["block"]].untyped_storage()._cdata or
+            t.untyped_storage().nbytes() != b["nbytes"] or str(t.device) != b["device"] or
+            str(t.dtype) != v["dtype"] or list(t.shape) != v["shape"] or
+            list(t.stride()) != v["stride"] or t.storage_offset()*t.element_size() != v["byte_offset"] or
+            bool(t.requires_grad) != v["requires_grad"] or
+            (isinstance(t, torch.nn.Parameter) != (v["kind"] == "parameter")) or
+            (t.device.type == "cpu" and t.is_pinned() != b["pinned"])):
+            fail("restored descriptor mismatch: " + v["path"])
+    return objects, views
+
+
 def restore(directory, *, return_views=False):
     """Fresh standalone process: reconstruct selected storage/view identities."""
     import torch
@@ -470,35 +505,7 @@ def restore(directory, *, return_views=False):
             raw.append(storage)
     torch.cuda.synchronize()
     copy_s = time.perf_counter() - start
-    objects, views = {}, {}
-    with torch.no_grad():
-        for v in manifest["views"]:
-            if v["object"] not in objects:
-                data = raw[v["block"]]
-                dtype = getattr(torch, v["dtype"].removeprefix("torch."))
-                typed = torch.empty(0, dtype=dtype, device=data.device).set_(
-                    data.untyped_storage(), v["byte_offset"] // DTYPE_BYTES[v["dtype"]],
-                    tuple(v["shape"]), tuple(v["stride"])
-                )
-                if v["kind"] == "parameter":
-                    typed = torch.nn.Parameter(typed, requires_grad=v["requires_grad"])
-                objects[v["object"]] = typed
-            views[v["path"]] = objects[v["object"]]
-    if len({t.untyped_storage()._cdata for t in raw}) != len(raw):
-        fail("unexpected alias across independent blocks")
-    if len({id(t) for t in views.values()}) != len(objects):
-        fail("unexpected object alias")
-    for v in manifest["views"]:
-        t = views[v["path"]]
-        b = manifest["blocks"][v["block"]]
-        if (t.untyped_storage()._cdata != raw[v["block"]].untyped_storage()._cdata or
-            t.untyped_storage().nbytes() != b["nbytes"] or str(t.device) != b["device"] or
-            str(t.dtype) != v["dtype"] or list(t.shape) != v["shape"] or
-            list(t.stride()) != v["stride"] or t.storage_offset()*t.element_size() != v["byte_offset"] or
-            bool(t.requires_grad) != v["requires_grad"] or
-            (isinstance(t, torch.nn.Parameter) != (v["kind"] == "parameter")) or
-            (t.device.type == "cpu" and t.is_pinned() != b["pinned"])):
-            fail("restored descriptor mismatch: " + v["path"])
+    objects, views = bind_views(manifest, raw)
     verify_start = time.perf_counter()
     for b, storage in zip(manifest["blocks"], raw):
         h = hashlib.sha256()

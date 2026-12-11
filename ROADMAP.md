@@ -12,6 +12,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 [006c pilot](research/results/006c-pilot-dgx-spark.md) completed: 856.16 MB native CUDA binding, selected bytes and view graph verified, 14/14 inference requests completed and full reported KV capacity. Next expand to 40 MoE and 30 GDN layers; no full-image startup speed claim yet.
 
+[006c wide](research/results/006c-wide-dgx-spark.md) verified 33.74 GB directly restored into SGLang, 14/14 smoke requests; KV capacity 97.81%, strict gate failed. Next optimize selective materialization, bounded I/O/hash/DMA pipeline, native destination reuse and final verification before expanding payload coverage.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |

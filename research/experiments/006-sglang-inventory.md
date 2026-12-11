@@ -47,3 +47,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006c expansion
 
 [006c native binding pilot result and 006c-wide protocol](../results/006c-pilot-dgx-spark.md). Run `--wide-capture` on the isolated host harness, then `--wide-rebind <capture-report-directory>` using a new output directory. Requires 36 GiB disk free, captures 33.74 GB selected GPU storage and validates exact source bytes. PLE and MTP remain native. No weight payload should leave the host. Full wide GPU validation is pending.
+
+## 006c-wide result and fast path
+
+[Measured results and fast-path protocol](../results/006c-wide-dgx-spark.md). Wide image capture and serving restoration succeeded; KV capacity was 5,673,024 versus 5,799,936 requested. Reuse the exact verified capture with `--wide-rebind <capture-directory> --wide-fast`. CPU certification and full source fingerprint are separated from measured startup, followed by selective native loading and bounded native destination restore. Preserve one final device hash check. No new payload image needed. Report capacity gate and memory diagnostics explicitly; full model coverage and strict performance equivalence remain open.

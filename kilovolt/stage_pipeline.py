@@ -15,7 +15,7 @@ class _Cancelled(Exception):
 
 
 def load_blocks(directory, manifest, device, chunk_size, stages, *,
-                hash_workers=2, slots=4, metrics=None):
+                hash_workers=2, slots=4, metrics=None, destination_blocks=None):
     """Restore original storage blocks, with no change to the v0 format.
 
     The reader owns each slot until it publishes a chunk; one hash worker
@@ -60,9 +60,27 @@ def load_blocks(directory, manifest, device, chunk_size, stages, *,
             target[key] += time.perf_counter()-start
 
     with stages.stage("image_allocate_blocks"):
-        blocks = [torch.empty(b["nbytes"], dtype=torch.uint8,
-                              device=device if b["device_kind"] == "cuda" else "cpu")
-                  for b in specs]
+        if destination_blocks is None:
+            blocks = [torch.empty(b["nbytes"], dtype=torch.uint8,
+                                  device=device if b["device_kind"] == "cuda" else "cpu")
+                      for b in specs]
+        else:
+            # Engine-native destinations are private to an unready model.
+            # On any failure the caller must discard it, not serve partial data.
+            blocks = list(destination_blocks)
+            image.require(len(blocks) == len(specs), "destination count mismatch")
+            identities = set()
+            for block, spec in zip(blocks, specs, strict=True):
+                expected_device = device if spec["device_kind"] == "cuda" else torch.device("cpu")
+                image.require(isinstance(block, torch.Tensor) and block.dtype == torch.uint8
+                              and block.device == expected_device and block.ndim == 1
+                              and block.is_contiguous() and block.storage_offset() == 0
+                              and block.numel() == spec["nbytes"]
+                              and block.untyped_storage().nbytes() == spec["nbytes"],
+                              "destination storage descriptor mismatch")
+                identity = (str(block.device), block.untyped_storage()._cdata)
+                image.require(identity not in identities, "aliased destination blocks")
+                identities.add(identity)
         hosts = [torch.empty(size, dtype=torch.uint8, device="cpu", pin_memory=cuda)
                  for _ in range(slots)]
         views = [memoryview(h.numpy()).cast("B") for h in hosts]

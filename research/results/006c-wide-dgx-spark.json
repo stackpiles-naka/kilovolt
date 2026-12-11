@@ -1,0 +1,68 @@
+{
+  "experiment": "006c-wide",
+  "date": "2026-12-11",
+  "code_revision": "5eece1751b84c3427323e0b4e09c14a2ae4e73ee",
+  "status": "restoration_and_smoke_passed_capacity_gate_failed",
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+  "index_sha256": "581b2f89c4b1d9150e3331db0814257242c8b98817facd8c7f6ef9e7df64344d",
+  "source_reports_sha256": {
+    "execution": "f7c7d8b5ccd8fc40b9973c9f000fe30eb26f8a2ab46165df2da98ef4b6887c20",
+    "capture": "0f9ea8a5dc7085bf819f394cdd21c03814c52eb4edbc8a52835d012c4389ae03",
+    "rebind": "ad7a2694a79bbff7c3899d7c4c1eaea5fa63446adb7b53c23ba2d984e14ab6fc"
+  },
+  "payload_bytes": 33739904640,
+  "source_keys": 61650,
+  "source_input_bytes": 33739902720,
+  "moe_layers": 40,
+  "gdn_layers": 30,
+  "blocks": 280,
+  "views": 430,
+  "objects": 370,
+  "capture": {
+    "source_proof_sum_s": 27.176141845120583,
+    "image_write_sum_s": 29.085588344780263,
+    "capture_s": 56.66383858199697,
+    "wall_s": 143.40963937196648,
+    "experiment_wall_s": 149.22920473502018,
+    "cuda_allocated_before_after": 39140939264
+  },
+  "rebind": {
+    "read_hash_copy_sum_s": 42.28893770702416,
+    "immediate_readback_sum_s": 14.186406772874761,
+    "restore_bind_s": 56.89641044702148,
+    "postprocess_source_and_readback_s": 36.8329308470129,
+    "cuda_allocated_before_after": 39066590720,
+    "all_layer_bound_allocations_equal": true,
+    "verified_bytes": 33739904640,
+    "load_weight_s": 103.87123374897055,
+    "server_ready_s": 247.33398616296472,
+    "experiment_wall_s": 267.47783110896125,
+    "kv_allocation_s": 5.1188642010092735,
+    "scheduler_s": 205.68651862296974,
+    "tokenizer_s": 210.7892670269939,
+    "graph_s": [
+      43.113981542992406,
+      2.8843505330150947,
+      0.47986841399688274
+    ]
+  },
+  "serving": {
+    "requests_completed": 14,
+    "quality_requests": 3,
+    "concurrent_requests": 11,
+    "batch_output_tokens": 704,
+    "batch_wall_s": 9.068467931007035,
+    "context_length": 524288,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "max_total_num_tokens": 5673024,
+    "requested_tokens": 5799936,
+    "kv_capacity_gate": false
+  },
+  "notes": [
+    "Three supplied files agree; canonical index digest independently recomputed.",
+    "Native iterator still materialized omitted checkpoint tensors and both validation passes checked bytes. No full model restore or speedup.",
+    "Final KV capacity lower by 126912 tokens (2.19%); allocation at bind boundaries unchanged, but reservation/host/driver free snapshots missing. Cause unresolved.",
+    "No matched throughput or task accuracy comparison; all three short probes truncated. Server logs not supplied for this run."
+  ]
+}
