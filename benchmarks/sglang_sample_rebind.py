@@ -78,6 +78,12 @@ def patch_loader(source):
             import runpy
             pilot = runpy.run_path("/kilovolt-probe/inventory.py")
             weights = pilot["prepare_target"](model, weights)
+        elif _KILOVOLT_DRAFT_LOAD.get() is True:
+            import os
+            if os.environ.get("KILOVOLT_MTP_MODE") == "rebind":
+                import runpy
+                pilot = runpy.run_path("/kilovolt-probe/inventory.py")
+                weights = pilot["prepare_draft"](model, weights)
         DefaultModelLoader.load_weights_only(model, weights, target_device)
         DefaultModelLoader.postprocess_weights(model, target_device)"""
     if source.count(old) != 1:

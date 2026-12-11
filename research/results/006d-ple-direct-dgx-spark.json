@@ -1,0 +1,102 @@
+{
+  "experiment": "006d-ple-direct",
+  "date": "2026-12-11",
+  "code_revision": "4e4f11c4ec8daee595143c469fa73edd1c7bad9a",
+  "status": "completed",
+  "source_sha256": {
+    "summary": "271cc3241759a05711505495666a4aba5ed942d416e73085bcd805bc995a821b",
+    "execution": "ffb652634a33f400925ffe9abc140a3075884b39d5fdb877efce9ddaa91a13f3"
+  },
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "index_sha256": "581b2f89c4b1d9150e3331db0814257242c8b98817facd8c7f6ef9e7df64344d",
+  "checkpoint_sha256": "25117ac77b3a0acb253d52b23a7c394b9f6af6571580ac41048d8dc3c7c6282c",
+  "checkpoint_stat_guard_passed": true,
+  "wide": {
+    "verified_bytes": 33739904640,
+    "source_keys": 61650,
+    "blocks": 280,
+    "restore_bind_s": 52.57679202297004,
+    "layer_restore_bind_sum_s": 39.07755328697385,
+    "file_read_sum_s": 38.10750419466058,
+    "hash_worker_sum_s": 14.678332357550971,
+    "pipeline_wall_sum_s": 38.85166493302677,
+    "copy_submit_s": 0.326190470776055,
+    "copy_wait_s": 0.6337325245258398,
+    "reclaim_s": 13.437125219032168,
+    "final_verify_s": 14.57206773897633
+  },
+  "ple": {
+    "certificate_sha256": "24d43b82619d46600965182276a7cdefb5fa96bb2dffe9761035a85a7a681cf3",
+    "logical_rows": 160003584,
+    "source_keys": 128,
+    "logical_bytes": 20480458752,
+    "native_padding_bytes": 0,
+    "native_storage_identity_preserved": true,
+    "restore_s": 28.032049974019174,
+    "read_sum_s": 18.83138308976777,
+    "sha256_sum_s": 9.15278745215619,
+    "final_verify_s": 8.249391113000456
+  },
+  "total_direct_verified_bytes": 54220363392,
+  "omitted_keys": 61778,
+  "omitted_checkpoint_bytes": 54220361472,
+  "remaining_materialized_bytes": 5936203514,
+  "remaining_materialized_keys": 2583,
+  "filtered_shards": 33,
+  "shard_materialization_sum_s": 0.8689028919907287,
+  "iterator_elapsed_s": 17.747746836976148,
+  "preflight": {
+    "fingerprint_s": 46.2993598789908,
+    "wide_proof_s": 33.83532812300837,
+    "ple_certification_s": 8.566458149987739,
+    "total_s": 88.7011461519869
+  },
+  "startup": {
+    "load_weight_s": 123.69054874003632,
+    "ready_s": 276.20958410797175,
+    "experiment_wall_s": 389.12394498701906,
+    "kv_allocate_s": 5.127075078024063,
+    "graph_s": [
+      44.07110239099711,
+      2.8940770420012996,
+      0.4933809009962715
+    ]
+  },
+  "memory": {
+    "target": {
+      "allocated": 39140939264,
+      "reserved": 39401291776,
+      "inactive_split": 260352512,
+      "rss_anon_kib": 946752,
+      "vm_swap_kib": 447508,
+      "driver_free": 3973849088
+    },
+    "draft": {
+      "allocated": 42087341568,
+      "reserved": 42240835584,
+      "inactive_split": 153494016,
+      "rss_anon_kib": 1080252,
+      "vm_swap_kib": 445692,
+      "driver_free": 1310777344
+    },
+    "bind_before_swap_free_kib": 16476476,
+    "bind_after_swap_free_kib": 13922504,
+    "bind_after_process_swap_kib": 885648
+  },
+  "serving": {
+    "requests_completed": 14,
+    "concurrent_requests": 11,
+    "batch_output_tokens": 704,
+    "batch_wall_s": 10.050429674971383,
+    "context_length": 524288,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "max_total_num_tokens": 5799936,
+    "kv_capacity_gate": true
+  },
+  "notes": [
+    "Both source files independently parsed; target/draft/client JSON exactly agree, all 128 PLE row digests agree and cover entire allocation.",
+    "PLE is checkpoint-backed logical restoration, not a separate post-load image. Full target/draft equality and performance equivalence not established.",
+    "Native iterator time includes consumers/waiting; physical disk reads not measured. Single unmatched start; cache and swap confound timing.",
+    "CPU CI 48762160485 succeeded. No production changes."
+  ]
+}

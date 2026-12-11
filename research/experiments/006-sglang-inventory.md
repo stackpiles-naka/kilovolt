@@ -59,3 +59,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006d PLE direct protocol
 
 [Readinto negative result and PLE protocol](../results/006c-wide-fast-readinto-dgx-spark.md). Run the existing isolated host harness with `--wide-rebind <capture-directory> --wide-fast --ple-direct` (selective mmap reader). Existing wide image is reused. The CPU preflight certifies PLE source extents; the native allocation is filled directly and logically verified again after native postprocessing. No new 20 GB payload file. Report exact logical coverage and capacity, not full-model restore or speedup. If validation fails, discard the experimental container and keep the previous successful mode.
+
+## 006e MTP pilot
+
+[006d results and next protocol](../results/006d-ple-direct-dgx-spark.md). Run `--mtp-capture` with the isolated H4R harness, then `--wide-rebind <wide-capture-directory> --wide-fast --ple-direct --mtp-rebind <mtp-capture-directory>` with separate output directories. The 805.50 MB draft image contains four source-proven expert Parameters only. Every other draft input and native processing remains unchanged. First GPU test pending; this is not a full-model snapshot or timing improvement claim.
