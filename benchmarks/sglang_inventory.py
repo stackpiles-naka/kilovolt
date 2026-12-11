@@ -261,7 +261,7 @@ def main():
             cache_identity=cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
                                                IMAGE,[*cmd,"--random-seed","42",
                                                       "--model-loader-extra-config",EXTRA,
-                                                      "--weight-loader-disable-mmap"])
+                                                      "--weight-loader-disable-mmap"],docker=docker)
             cached=cert_cache.read(args.certification_cache,cache_identity)
             if args.require_certification_cache_hit and cached is None:
                 raise RuntimeError("expected certification cache hit")
@@ -269,6 +269,8 @@ def main():
                 "mode":"hit" if cached is not None else "miss",
                 "identity_sha256":cert_cache.canonical(cache_identity),
                 "scope":"trusted local files; stat guards plus unchanged restore/live-byte checks",
+                "image_stat_method":cache_identity["image_stat_method"],
+                "input_files":len(cache_identity["inputs"]),
                 "lookup_seconds":time.monotonic()-cache_started}
             if cached is not None:
                 status["certification_cache"]["original_seconds"]={
@@ -477,7 +479,7 @@ def main():
                     raise RuntimeError("insufficient host memory after certification")
                 if cache_identity is not None:
                     if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
-                                           IMAGE,cache_identity["command"])!=cache_identity:
+                                           IMAGE,cache_identity["command"],docker=docker)!=cache_identity:
                         raise RuntimeError("certified inputs changed before serving")
                     status["certification_cache"]["preflight_wall_seconds"]=time.monotonic()-cache_started
             t = time.monotonic()
@@ -634,7 +636,7 @@ def main():
                     raise RuntimeError("incomplete MTP native restore")
             if cache_identity is not None:
                 if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
-                                       IMAGE,cache_identity["command"])!=cache_identity:
+                                       IMAGE,cache_identity["command"],docker=docker)!=cache_identity:
                     raise RuntimeError("certified inputs changed during serving")
                 if not status["client"]["kv_capacity_gate"]:
                     raise RuntimeError("certification-cache experiment failed full KV capacity gate")
