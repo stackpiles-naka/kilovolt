@@ -41,3 +41,5 @@ docker run --rm --pull=never --network none -i --entrypoint python3 \
 ```
 
 Source hashes are verified; the output stays local. This is the first part of 006b, not a capture or restoration success. Check the final sharing boundary and full initialization before writing any image. The original 006a CPU CI passed; the new preflight tests are separate.
+
+[006b contract findings and bounded sample experiment](006b-native-storage-contract.md): source preflight completed; next validate actual bytes and view aliases in a fresh process before full-model restoration.

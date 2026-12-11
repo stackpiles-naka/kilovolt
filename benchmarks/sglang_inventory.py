@@ -1,7 +1,8 @@
 """Experiment 006a: inspect post-load SGLang storage in an isolated Spark container.
 
-Run on the DGX Spark host, not in the production server. No weight payload,
-global cache eviction, model file changes or production service changes.
+Run on the DGX Spark host, not in the production server. Default mode is metadata only.
+Explicit --sample-image captures a bounded, locally verified subset; no global
+cache eviction, model file changes or production service changes.
 """
 from __future__ import annotations
 
@@ -157,10 +158,13 @@ def main():
     p.add_argument("--weights", type=pathlib.Path, required=True)
     p.add_argument("--output-dir", type=pathlib.Path, required=True)
     p.add_argument("--timeout", type=int, default=1200)
+    p.add_argument("--sample-image", action="store_true", help="006b verified native-storage sample")
     args = p.parse_args()
     out = args.output_dir.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    status = {"experiment": "006a", "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
+    experiment = "006b-sample" if args.sample_image else "006a"
+    role_schema = "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
+    status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
     try:
         active = docker("ps", "--format", "{{.Names}}").splitlines()
@@ -188,20 +192,26 @@ def main():
             raise RuntimeError("checkpoint structure mismatch")
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
-        with tempfile.TemporaryDirectory(prefix="kilovolt-006a-") as tmp:
+        if args.sample_image:
+            import shutil
+            if shutil.disk_usage(out).free < 3 * 1024**3:
+                raise RuntimeError("need 3 GiB free for bounded sample and safety margin")
+            if status["config_sha256"] != "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f":
+                raise RuntimeError("sample checkpoint config mismatch")
+        with tempfile.TemporaryDirectory(prefix="kilovolt-" + experiment + "-") as tmp:
             tmp = pathlib.Path(tmp)
             mounts, hashes, notes = prepare(IMAGE, tmp)
             status["patched_source_sha256"] = hashes
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
-            probe = pathlib.Path(__file__).with_name("sglang_inventory_probe.py")
+            probe = pathlib.Path(__file__).with_name("sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
             (probe_dir / "inventory.py").write_bytes(probe.read_bytes())
             status["probe_sha256"] = digest(probe.read_bytes())
             cache = tmp / "cache"
             cache.mkdir(mode=0o777)
             cache.chmod(0o777)
-            name = "kilovolt-006a-" + uuid.uuid4().hex[:10]
+            name = "kilovolt-" + experiment + "-" + uuid.uuid4().hex[:10]
             # Output must be writable by the image's configured user. For the
             # pinned image, inspect User rather than change permissions broadly.
             user = docker("image", "inspect", "--format", "{{.Config.User}}", IMAGE)
@@ -232,16 +242,16 @@ def main():
                     if docker("inspect", "--format", "{{.State.Running}}", cid) != "true":
                         raise RuntimeError("container exited before both inventories")
                     if elapsed - last >= 30:
-                        print("006a", round(elapsed, 1), "s; available GiB", round(available_gib(), 2), flush=True)
+                        print(experiment, round(elapsed, 1), "s; available GiB", round(available_gib(), 2), flush=True)
                         last = elapsed
                     time.sleep(1)
                 for role in ("target", "draft"):
                     item = json.loads((out / (role + ".json")).read_text())
-                    if item["role"] != role or item["schema"] != "kilovolt-sglang-inventory-0":
+                    if item["role"] != role or item["schema"] != role_schema:
                         raise RuntimeError("invalid inventory role/schema")
                     status[role] = item["summary"]
                     print(role, json.dumps(item["summary"]), flush=True)
-                status.update(status="completed", wall_seconds=time.monotonic()-t)
+                status["capture_wall_seconds"] = time.monotonic()-t
             finally:
                 # Stop only our own container. Capture is intentionally not a
                 # ready-server test; downstream initialization may have begun.
@@ -252,12 +262,40 @@ def main():
                 finally:
                     docker("rm", "-f", cid)
                     cid = None
+            if args.sample_image:
+                # New CUDA process after removing the loading container; no
+                # checkpoint mount or SGLang model is available to restore.
+                name = "kilovolt-006b-restore-" + uuid.uuid4().hex[:10]
+                if available_gib() < 5:
+                    raise RuntimeError("insufficient available memory for sample restore")
+                try:
+                    log = docker(
+                        "run", "--rm", "--name", name, "--pull=never", "--network", "none",
+                        "--gpus", "all", "--entrypoint", "python3",
+                        "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
+                        "--mount", f"type=bind,src={out / 'sample-image'},dst=/image,readonly",
+                        IMAGE, "-u", "/kilovolt-probe/inventory.py", "restore", "/image",
+                        timeout=args.timeout,
+                    )
+                    (out / "restore.log").write_text(log + "\n")
+                    lines = [line for line in log.splitlines() if line.startswith("KILOVOLT_SAMPLE_RESTORE ")]
+                    if len(lines) != 1:
+                        raise RuntimeError("missing/duplicate restore result")
+                    restored = json.loads(lines[0].split(" ", 1)[1])
+                    if restored["status"] != "completed" or restored["verified_bytes"] != status["target"]["payload_bytes"]:
+                        raise RuntimeError("incomplete restore")
+                    (out / "restore.json").write_text(json.dumps(restored, indent=2) + "\n")
+                    status["restore"] = restored
+                    print(lines[0], flush=True)
+                finally:
+                    docker("rm", "-f", name, check=False)
+            status.update(status="completed", wall_seconds=status["capture_wall_seconds"])
     except Exception as exc:
         status["error"] = type(exc).__name__ + ": " + str(exc)
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":
