@@ -6,6 +6,8 @@ KILOVOLT is an open research project exploring how to persist the *result* of mo
 
 **Status: Phase 1/2 with early Phase 4 optimization.** Experiment 003 on RTX 3080 Ti: median model load 5.940 s (Transformers) vs 3.307 s (KILOVOLT v3), **1.796x faster** (44.33% shorter). All 20 restore trials verified every captured storage byte and alias; first-token logits and 129 greedy tokens matched the fixed-prompt reference in all 25 comparison trials. Decode medians were similar, but memory overhead and throughput noninferiority, optimized-loader comparisons, cross-GPU portability and novelty remain open. [Results and limitations](research/results/003-rtx3080ti.md).
 
+**DGX Spark baseline study (005g):** conventional SGLang role-aware loading reduced median target load from 229.77 s to 32.49 s (7.07x), combined weight loading from 250.70 s to 48.77 s (5.14x), and server readiness from 354.86 s to 176.78 s (50.18% shorter). Three starts per arm; 11 concurrent requests verified, KV capacity 98.76–100%, throughput medians slightly lower; formal equivalence not established. This is not memory-image restoration. [Results and limitations](research/results/005g-dgx-spark.md).
+
 [日本語](README.ja.md) · [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Related work](docs/related-work.md) · [Benchmark protocol](research/benchmark-protocol.md) · [Run experiments](benchmarks/README.md)
 
 ## Research questions
@@ -43,6 +45,7 @@ Compare against optimized existing loaders and, where supported, NVIDIA Snapshot
 - [Experiment 002: reference restore](research/experiments/002-restore-v0.md) and [RTX 3080 Ti results](research/results/002-rtx3080ti.md)
 - [Experiment 003: restore pipeline](research/experiments/003-restore-pipeline.md) and [RTX 3080 Ti results](research/results/003-rtx3080ti.md)
 - [Experiment 004: verified three-stage pipeline plan](research/experiments/004-verified-stage-pipeline.md)
+- [Experiment 005g: role-aware SGLang baseline](research/experiments/005g-role-aware-sglang.md) and [DGX Spark results](research/results/005g-dgx-spark.md)
 - [Decision log](research/decisions/0001-scope.md)
 - [Results policy](research/results/README.md)
 

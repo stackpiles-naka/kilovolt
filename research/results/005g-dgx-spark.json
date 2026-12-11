@@ -1,0 +1,423 @@
+{
+  "experiment": "005g",
+  "date": "2026-12-11",
+  "scope": "optimized conventional SGLang loader, not KILOVOLT memory-image restoration",
+  "source_log_sha256": "80f83555a8bed3b0ed952051c76e35e0b44aa3c8e75b055747e474f9aed9b2ff",
+  "environment": {
+    "gpu": "NVIDIA GB10 / DGX Spark",
+    "sglang": "0.5.24.dev1+gcd1dc28",
+    "cuda_container_banner": "13.0.3",
+    "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+    "checkpoint": "local Qwen4 35B-A3B FP8 variant",
+    "checkpoint_bytes": 60165780266,
+    "shards": 33,
+    "checkpoint_fingerprint": "25117ac77b3a0acb253d52b23a7c394b9f6af6571580ac41048d8dc3c7c6282c",
+    "checkpoint_fingerprint_method": "SHA256 of compact JSON list of [basename, size, SHA256], config.json then sorted safetensors shards; calculated once before all runs",
+    "patched_loader_sha256": "fb4ae38ff0f1ca7a32e01fcced3ea9e52a91dd87a05f17d2a59acfe7df706fed",
+    "patched_runner_sha256": "40885269300e4fda340fc2cc97534504aae09aa52d1b584a3779790b18074316",
+    "max_running_requests": 11,
+    "context_length": 524288,
+    "requested_max_total_tokens": 5799936,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "mem_fraction_static": 0.875,
+    "seed": 42
+  },
+  "allocated_bytes_all_trials": {
+    "after_target": 39140939264,
+    "after_mtp": 42087341568
+  },
+  "trial_order": [
+    "A-baseline-1",
+    "H4R-optimized-1",
+    "H4R-optimized-2",
+    "A-baseline-2",
+    "A-baseline-3",
+    "H4R-optimized-3"
+  ],
+  "trials": [
+    {
+      "id": "A-baseline-1",
+      "target_load_s": 229.77,
+      "mtp_load_s": 20.94,
+      "total_weight_s": 250.704039125063,
+      "ready_s": 397.3203826849931,
+      "pre_read_s": 2.8439424359821714,
+      "kv_tokens": 5799936,
+      "freeze_gc_failed": true,
+      "pswpin_delta": 361800,
+      "pswpout_delta": 657868,
+      "graph_capture_sum_s": 61.37895819701953,
+      "kv_allocation_s": 8.318070488981903,
+      "long_context_wall_s": 34.53896152798552,
+      "reclaim_and_measurement_s": 0.0004249760531820357,
+      "target_rss_anon_released_gib": 0,
+      "draft_rss_anon_released_gib": 0,
+      "single_output_tps": [
+        63.30685848,
+        59.19481233,
+        61.61983766,
+        62.39277106,
+        62.45439228
+      ],
+      "eleven_output_tps": [
+        246.532586,
+        259.22979416,
+        239.61025476,
+        181.37945015,
+        249.18246038
+      ],
+      "pre_read_plus_ready_s": 400.16432512097526,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    },
+    {
+      "id": "H4R-optimized-1",
+      "target_load_s": 43.24,
+      "mtp_load_s": 12.65,
+      "total_weight_s": 55.89146302401787,
+      "ready_s": 192.95270701299887,
+      "pre_read_s": 51.61997999699088,
+      "kv_tokens": 5799936,
+      "freeze_gc_failed": true,
+      "pswpin_delta": 365640,
+      "pswpout_delta": 647189,
+      "graph_capture_sum_s": 45.88318631303264,
+      "kv_allocation_s": 4.282874265976716,
+      "long_context_wall_s": 26.939214433950838,
+      "reclaim_and_measurement_s": 4.7842078899848275,
+      "target_rss_anon_released_gib": 2.144763946533203,
+      "draft_rss_anon_released_gib": 0.025909423828125,
+      "single_output_tps": [
+        57.2632078,
+        56.6240489,
+        58.79798247,
+        61.78502302,
+        61.86459697
+      ],
+      "eleven_output_tps": [
+        244.36215256,
+        239.45073232,
+        232.1712487,
+        225.88773242,
+        233.10055763
+      ],
+      "pre_read_plus_ready_s": 244.57268700998975,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    },
+    {
+      "id": "H4R-optimized-2",
+      "target_load_s": 31.16,
+      "mtp_load_s": 13.94,
+      "total_weight_s": 45.10733632900519,
+      "ready_s": 150.1372079810244,
+      "pre_read_s": 50.107440916995984,
+      "kv_tokens": 5799936,
+      "freeze_gc_failed": false,
+      "pswpin_delta": 78,
+      "pswpout_delta": 0,
+      "graph_capture_sum_s": 46.08231153403176,
+      "kv_allocation_s": 4.264311744016595,
+      "long_context_wall_s": 25.385842693038285,
+      "reclaim_and_measurement_s": 0.6586708360118791,
+      "target_rss_anon_released_gib": 2.7308006286621094,
+      "draft_rss_anon_released_gib": 0.027286529541015625,
+      "single_output_tps": [
+        61.16247982,
+        58.01567262,
+        59.33642143,
+        62.719744,
+        62.58917598
+      ],
+      "eleven_output_tps": [
+        305.23173274,
+        259.28055829,
+        245.05402087,
+        214.29675307,
+        242.40357458
+      ],
+      "pre_read_plus_ready_s": 200.2446488980204,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    },
+    {
+      "id": "A-baseline-2",
+      "target_load_s": 236.86,
+      "mtp_load_s": 14.39,
+      "total_weight_s": 251.24429050594335,
+      "ready_s": 354.8649600619683,
+      "pre_read_s": 59.75661771197338,
+      "kv_tokens": 5799936,
+      "freeze_gc_failed": false,
+      "pswpin_delta": 319,
+      "pswpout_delta": 122,
+      "graph_capture_sum_s": 45.33589103195118,
+      "kv_allocation_s": 3.8630644439836033,
+      "long_context_wall_s": 25.3470136509859,
+      "reclaim_and_measurement_s": 0.0003949620295315981,
+      "target_rss_anon_released_gib": 0,
+      "draft_rss_anon_released_gib": 0,
+      "single_output_tps": [
+        61.55361953,
+        59.77618186,
+        59.83814486,
+        61.60099266,
+        63.96276037
+      ],
+      "eleven_output_tps": [
+        252.66212783,
+        229.23643812,
+        262.43780778,
+        250.72742251,
+        248.84050067
+      ],
+      "pre_read_plus_ready_s": 414.6215777739417,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    },
+    {
+      "id": "A-baseline-3",
+      "target_load_s": 215.25,
+      "mtp_load_s": 14.75,
+      "total_weight_s": 229.99246564495843,
+      "ready_s": 336.27462417201605,
+      "pre_read_s": 50.44610095798271,
+      "kv_tokens": 5799936,
+      "freeze_gc_failed": false,
+      "pswpin_delta": 102,
+      "pswpout_delta": 5,
+      "graph_capture_sum_s": 45.60607005399652,
+      "kv_allocation_s": 4.115355733025353,
+      "long_context_wall_s": 25.141204504005145,
+      "reclaim_and_measurement_s": 0.0003941620234400034,
+      "target_rss_anon_released_gib": 0,
+      "draft_rss_anon_released_gib": 0,
+      "single_output_tps": [
+        61.59429625,
+        59.79763922,
+        60.63427017,
+        63.07847296,
+        61.5254859
+      ],
+      "eleven_output_tps": [
+        327.02846405,
+        253.14998736,
+        302.99683692,
+        241.88401064,
+        248.44043596
+      ],
+      "pre_read_plus_ready_s": 386.72072512999875,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    },
+    {
+      "id": "H4R-optimized-3",
+      "target_load_s": 32.49,
+      "mtp_load_s": 16.27,
+      "total_weight_s": 48.767212371050846,
+      "ready_s": 176.77794261503732,
+      "pre_read_s": 46.857102899986785,
+      "kv_tokens": 5727936,
+      "freeze_gc_failed": true,
+      "pswpin_delta": 241489,
+      "pswpout_delta": 415034,
+      "graph_capture_sum_s": 46.88182029197924,
+      "kv_allocation_s": 4.355889937025495,
+      "long_context_wall_s": 32.82542544900207,
+      "reclaim_and_measurement_s": 0.6347428710432723,
+      "target_rss_anon_released_gib": 2.6205520629882812,
+      "draft_rss_anon_released_gib": 0.0281829833984375,
+      "single_output_tps": [
+        57.12615854,
+        59.22455211,
+        59.34179376,
+        61.7024999,
+        61.67859199
+      ],
+      "eleven_output_tps": [
+        266.02958061,
+        305.01203516,
+        256.30693144,
+        209.39366988,
+        303.73845138
+      ],
+      "pre_read_plus_ready_s": 223.6350455150241,
+      "quality_requests": 3,
+      "performance_requests": 60,
+      "warmup_requests": 12,
+      "long_context_requests": 11,
+      "completed": true,
+      "observed_data_race_warnings": 4
+    }
+  ],
+  "quality_prefix_matches": {
+    "order": "trial order above; zero-based index pairs",
+    "within_baseline": [
+      [
+        0,
+        3,
+        [
+          14,
+          26,
+          64
+        ]
+      ],
+      [
+        0,
+        4,
+        [
+          64,
+          49,
+          64
+        ]
+      ],
+      [
+        3,
+        4,
+        [
+          14,
+          26,
+          64
+        ]
+      ]
+    ],
+    "within_optimized": [
+      [
+        1,
+        2,
+        [
+          31,
+          26,
+          64
+        ]
+      ],
+      [
+        1,
+        5,
+        [
+          14,
+          26,
+          64
+        ]
+      ],
+      [
+        2,
+        5,
+        [
+          14,
+          35,
+          64
+        ]
+      ]
+    ],
+    "cross": [
+      [
+        0,
+        1,
+        [
+          31,
+          26,
+          64
+        ]
+      ],
+      [
+        0,
+        2,
+        [
+          64,
+          35,
+          64
+        ]
+      ],
+      [
+        0,
+        5,
+        [
+          14,
+          49,
+          64
+        ]
+      ],
+      [
+        3,
+        1,
+        [
+          14,
+          26,
+          64
+        ]
+      ],
+      [
+        3,
+        2,
+        [
+          14,
+          26,
+          64
+        ]
+      ],
+      [
+        3,
+        5,
+        [
+          25,
+          26,
+          64
+        ]
+      ],
+      [
+        4,
+        1,
+        [
+          31,
+          26,
+          64
+        ]
+      ],
+      [
+        4,
+        2,
+        [
+          64,
+          35,
+          64
+        ]
+      ],
+      [
+        4,
+        5,
+        [
+          14,
+          64,
+          64
+        ]
+      ]
+    ]
+  },
+  "notes": [
+    "Throughput samples rounded to 8 decimal places. Weight role times rounded to 0.01 seconds by engine; total uses server_info full precision.",
+    "No weights, private paths, raw logs or source overlays are included.",
+    "Host-wide swap counters in pages; page size not recorded. Pre-read is not proof of equal cache residency.",
+    "No bitwise comparison of post-load weights or formal quality/throughput noninferiority."
+  ]
+}

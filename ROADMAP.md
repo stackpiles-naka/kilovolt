@@ -2,6 +2,8 @@
 
 Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti baseline](research/results/001-rtx3080ti.md) measured; controlled cold storage and optimized-loader comparisons remain open. Phase 2 initial [Experiment 002](research/results/002-rtx3080ti.md) same-GPU round trip passed; broader regression/performance/capacity and portability are open. [Experiment 003](research/results/003-rtx3080ti.md) optimization ablation passed all 25 trials, with 1.796x median model-load speedup in v3. [Experiment 004](research/experiments/004-verified-stage-pipeline.md) implements a verified read/hash/transfer pipeline with skeleton and allocator profiling; GPU validation pending, continuing early Phase 4 work. Phases 3–8 are not complete.
 
+2026-12-11 update: [Experiment 005g](research/results/005g-dgx-spark.md) established a faster conventional SGLang baseline candidate on DGX Spark. Median target / combined weight loading speedups 7.07x / 5.14x; readiness 50.18% shorter. Strict serving-capacity and throughput/quality gates remain open. Use this comparison for upcoming engine-specific memory-image experiments; do not count it as completed Phase 5 or Phase 7 restoration work.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |
