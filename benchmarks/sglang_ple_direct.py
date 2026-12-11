@@ -13,6 +13,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import time
 
 SCHEMA = "kilovolt-ple-logical-source-1"
@@ -200,59 +201,66 @@ def restore(model,weights,fast):
     headers={}
     rows=[]
     total_read=0
-    for e,(start,count) in zip(cert["entries"],plan,strict=True):
-        path=WEIGHTS/e["file"]
-        if path not in headers:
-            headers[path]=fast["read_header"](path)
-        base, header=headers[path]
-        item=header[e["name"]]
-        require(item["dtype"]==e["dtype"] and item["shape"]==[e["rows"],WIDTH] and
-                base+item["data_offsets"][0]==e["file_offset"] and
-                item["data_offsets"][1]-item["data_offsets"][0]==e["nbytes"],
-                "PLE certified source extent changed")
-        t=time.perf_counter()
-        data=byte_memory(weight,start,count)
-        logical_digest=hashlib.sha256()
-        full_digest=hashlib.sha256()
-        read_s=hash_s=0.0
-        with path.open("rb",buffering=0) as f:
-            f.seek(e["file_offset"])
-            for pos in range(0,len(data),CHUNK):
-                part=data[pos:pos+CHUNK]
-                now=time.perf_counter()
-                fast["readinto_exact"](f,part)
-                read_s+=time.perf_counter()-now
-                now=time.perf_counter()
-                logical_digest.update(part)
-                # With no source padding, avoid hashing every byte twice.
-                if e["nbytes"]!=len(data):
-                    full_digest.update(part)
-                hash_s+=time.perf_counter()-now
-                del part
-            tail=e["nbytes"]-len(data)
-            if tail:
-                stage=bytearray(min(CHUNK,tail))
-                while tail:
-                    part=memoryview(stage)[:min(len(stage),tail)]
+    io_stats=None
+    if os.environ.get("KILOVOLT_RESTORE_IO","legacy")=="direct4":
+        parallel=runpy.run_path("/kilovolt-probe/parallel_restore.py")
+        rows,io_stats=parallel["restore_ple"](cert["entries"],plan,weight,WEIGHTS,
+                                             byte_memory,fast["read_header"])
+        total_read=io_stats["bytes"]
+    else:
+        for e,(start,count) in zip(cert["entries"],plan,strict=True):
+            path=WEIGHTS/e["file"]
+            if path not in headers:
+                headers[path]=fast["read_header"](path)
+            base, header=headers[path]
+            item=header[e["name"]]
+            require(item["dtype"]==e["dtype"] and item["shape"]==[e["rows"],WIDTH] and
+                    base+item["data_offsets"][0]==e["file_offset"] and
+                    item["data_offsets"][1]-item["data_offsets"][0]==e["nbytes"],
+                    "PLE certified source extent changed")
+            t=time.perf_counter()
+            data=byte_memory(weight,start,count)
+            logical_digest=hashlib.sha256()
+            full_digest=hashlib.sha256()
+            read_s=hash_s=0.0
+            with path.open("rb",buffering=0) as f:
+                f.seek(e["file_offset"])
+                for pos in range(0,len(data),CHUNK):
+                    part=data[pos:pos+CHUNK]
                     now=time.perf_counter()
                     fast["readinto_exact"](f,part)
                     read_s+=time.perf_counter()-now
                     now=time.perf_counter()
-                    full_digest.update(part)
+                    logical_digest.update(part)
+                    # With no source padding, avoid hashing every byte twice.
+                    if e["nbytes"]!=len(data):
+                        full_digest.update(part)
                     hash_s+=time.perf_counter()-now
-                    tail-=len(part)
                     del part
-        sha=logical_digest.hexdigest()
-        source_sha=full_digest.hexdigest() if e["nbytes"]!=len(data) else sha
-        require(source_sha==e["sha256"],"PLE source checksum mismatch: "+e["name"])
-        rows.append({"index":e["index"],"row_start":start,"rows":count,
-                     "logical_bytes":len(data),"sha256":sha,"source_sha256":source_sha,
-                     "file_read_s":read_s,"sha256_s":hash_s,
-                     "seconds":time.perf_counter()-t})
-        total_read+=e["nbytes"]
-        del data
-        if (e["index"]+1)%32==0 or e["index"]+1==split:
-            print("KILOVOLT_PLE_RESTORE",e["index"]+1,split,total_read,flush=True)
+                tail=e["nbytes"]-len(data)
+                if tail:
+                    stage=bytearray(min(CHUNK,tail))
+                    while tail:
+                        part=memoryview(stage)[:min(len(stage),tail)]
+                        now=time.perf_counter()
+                        fast["readinto_exact"](f,part)
+                        read_s+=time.perf_counter()-now
+                        now=time.perf_counter()
+                        full_digest.update(part)
+                        hash_s+=time.perf_counter()-now
+                        tail-=len(part)
+                        del part
+            sha=logical_digest.hexdigest()
+            source_sha=full_digest.hexdigest() if e["nbytes"]!=len(data) else sha
+            require(source_sha==e["sha256"],"PLE source checksum mismatch: "+e["name"])
+            rows.append({"index":e["index"],"row_start":start,"rows":count,
+                         "logical_bytes":len(data),"sha256":sha,"source_sha256":source_sha,
+                         "file_read_s":read_s,"sha256_s":hash_s,
+                         "seconds":time.perf_counter()-t})
+            total_read+=e["nbytes"]
+            del data
+            if (e["index"]+1)%32==0 or e["index"]+1==split:
+                print("KILOVOLT_PLE_RESTORE",e["index"]+1,split,total_read,flush=True)
     require(total_read==cert["source_bytes"],"incomplete PLE source read")
     # In-process identity only: never persist virtual addresses.
     emb._kilovolt_ple_identity=(id(weight),weight.data_ptr(),weight.untyped_storage()._cdata)
@@ -262,6 +270,8 @@ def restore(model,weights,fast):
             "source_bytes_read":total_read,"source_keys":split,
             "restore_seconds":time.perf_counter()-started,"rows":rows,
             "scope":"direct native pinned allocation; logical source row extents, no second disk image"}
+    if io_stats is not None:
+        result["direct_io"]=io_stats
     fast["sample_module"]()["write_report"](REPORT/"ple-binding.json",result)
 
     def replay():

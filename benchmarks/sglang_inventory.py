@@ -202,7 +202,12 @@ def main():
     p.add_argument("--certification-cache",type=pathlib.Path,
                    help="006g: private, explicitly trusted local source certificate")
     p.add_argument("--require-certification-cache-hit",action="store_true")
+    p.add_argument("--restore-io",choices=("legacy","direct4"),default="legacy",
+                   help="006i opt-in bounded parallel direct restore for target wide and PLE")
     args = p.parse_args()
+    if args.restore_io!="legacy" and (not args.draft_role_selective or
+        not args.require_certification_cache_hit or args.certification_cache is None):
+        p.error("direct4 requires complete 006g configuration and a verified cache hit")
     if args.certification_cache is not None and not args.draft_role_selective:
         p.error("--certification-cache requires --draft-role-selective")
     if args.require_certification_cache_hit and args.certification_cache is None:
@@ -222,7 +227,7 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = "006g-cert-reuse" if args.certification_cache is not None else "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = "006i-direct4" if args.restore_io=="direct4" else "006g-cert-reuse" if args.certification_cache is not None else "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -254,6 +259,7 @@ def main():
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
+        status["restore_io"]=args.restore_io
         cached=cache_identity=None
         if args.certification_cache is not None:
             from benchmarks import sglang_certification_cache as cert_cache
@@ -317,7 +323,8 @@ def main():
                 if fast:
                     status["selective_reader"]=args.selective_reader
                     image_mounts += ["--env","KILOVOLT_SELECTIVE_READER="+args.selective_reader,
-                                     "--env","KILOVOLT_PLE_DIRECT="+("1" if args.ple_direct else "0")]
+                                     "--env","KILOVOLT_PLE_DIRECT="+("1" if args.ple_direct else "0"),
+                                     "--env","KILOVOLT_RESTORE_IO="+args.restore_io]
                     status["ple_direct"]=args.ple_direct
                     from benchmarks.sglang_wide_fast import INDEX_SHA256, checkpoint_fingerprint
                     if index_digest != INDEX_SHA256:
@@ -405,6 +412,12 @@ def main():
                     payload=ple_file.read_bytes()
                     (probe_dir/"ple_direct.py").write_bytes(payload)
                     status["ple_direct_source_sha256"]=digest(payload)
+                if args.restore_io=="direct4":
+                    for source,dest in (("sglang_parallel_restore.py","parallel_restore.py"),
+                                        ("io_profile.py","io_profile.py")):
+                        payload=pathlib.Path(__file__).with_name(source).read_bytes()
+                        (probe_dir/dest).write_bytes(payload)
+                        status[dest+"_sha256"]=digest(payload)
                 package = probe_dir / "kilovolt"
                 package.mkdir()
                 source_package = pathlib.Path(__file__).resolve().parent.parent / "kilovolt"
@@ -597,6 +610,15 @@ def main():
                         selective["omitted_keys"]!=61650+cert["source_keys"] or
                         selective["omitted_checkpoint_bytes"]!=33739902720+cert["source_bytes"]):
                         raise RuntimeError("PLE restore verification incomplete")
+                if args.restore_io=="direct4":
+                    for metrics,size,n,edges in (
+                        (status["target"]["binding"]["direct_io"],33739904640,280,497280),
+                        (status["target"]["ple"]["binding"]["direct_io"],20480458752,128,540672),
+                    ):
+                        if (metrics["strategy"]!="direct4" or metrics["workers"]!=4 or
+                            metrics["bytes"]!=size or metrics["checksums"]!=n or
+                            metrics["direct_bytes"]!=size-edges or metrics["buffered_bytes"]!=edges):
+                            raise RuntimeError("incomplete direct4 restore coverage")
                 if file_signatures(checkpoint_files) != checkpoint_before:
                     raise RuntimeError("checkpoint changed during serving experiment")
                 status["checkpoint_stat_guard_passed"] = True

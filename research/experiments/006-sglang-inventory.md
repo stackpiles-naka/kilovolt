@@ -82,3 +82,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ## 006g-r2 outcome and 006h protocol
 
 [Measured miss/hit and I/O profile protocol](../results/006g-cert-reuse-r2-dgx-spark.md). Certificate reuse passed, no production change. New independent `benchmarks/io_profile.py` runs in the same image without GPU, using read-only wide image, checkpoint and private completed certificate mounts. It profiles exact read+hash for the two major target payloads with 1/4 file workers and buffered/direct I/O, measures residency and process read_bytes, and writes a JSON report to stdout. Direct unsupported cases are explicitly reported. No global cache eviction; no speedup claim for GPU restore.
+
+## 006i live parallel direct restore
+
+[006h measurements and 006i protocol](../results/006h-io-profile-dgx-spark.md). Seed a new certificate on this revision, then compare cache-hit legacy and `--restore-io direct4` using the 006g harness. No changes to MTP, final verification or serving configuration. All direct/edge byte counts and full KV capacity must pass. First GPU integration pending.

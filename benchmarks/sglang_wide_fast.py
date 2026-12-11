@@ -597,20 +597,25 @@ def prepare_target(model,weights):
     started=time.perf_counter()
     results=[]
     reused_total=0
-    for i,layer in enumerate(layers):
-        directory,m=wide["manifest_for"](index,i,sample)
-        t=time.perf_counter()
-        dest,reused=native_destinations(sample,layer,i,m)
-        views,result=restore_layer(sample,directory,m,dest)
-        wide["bind_layer"](layer,i,views)
-        del views,dest
-        torch.cuda.synchronize()
-        reused_total+=reused
-        item={"layer":i,"reused_bytes":reused,"new_bytes":m["payload_bytes"]-reused,
-              "restore":result,"restore_bind_seconds":time.perf_counter()-t,
-              "cuda_allocated":torch.cuda.memory_allocated()}
-        results.append(item)
-        print("KILOVOLT_FAST_BIND",i,item["restore_bind_seconds"],flush=True)
+    io_stats=None
+    if os.environ.get("KILOVOLT_RESTORE_IO","legacy")=="direct4":
+        parallel=runpy.run_path(str(PROBE/"parallel_restore.py"))
+        results,reused_total,io_stats=parallel["restore_wide"](layers,index,wide,sample,globals())
+    else:
+        for i,layer in enumerate(layers):
+            directory,m=wide["manifest_for"](index,i,sample)
+            t=time.perf_counter()
+            dest,reused=native_destinations(sample,layer,i,m)
+            views,result=restore_layer(sample,directory,m,dest)
+            wide["bind_layer"](layer,i,views)
+            del views,dest
+            torch.cuda.synchronize()
+            reused_total+=reused
+            item={"layer":i,"reused_bytes":reused,"new_bytes":m["payload_bytes"]-reused,
+                  "restore":result,"restore_bind_seconds":time.perf_counter()-t,
+                  "cuda_allocated":torch.cuda.memory_allocated()}
+            results.append(item)
+            print("KILOVOLT_FAST_BIND",i,item["restore_bind_seconds"],flush=True)
     require(reused_total==TOTAL_BYTES-30*50593792,"unexpected native reuse coverage")
     after_bind=snapshot()
     require(after_bind["cuda_allocated_bytes"]<=before["cuda_allocated_bytes"]+128*1024**2,
@@ -621,6 +626,8 @@ def prepare_target(model,weights):
              "restore_bind_seconds":time.perf_counter()-started,"layers":results,
              "memory_before":before,"memory_after_bind":after_bind,
              "reclaim":trim,"memory_after_reclaim":snapshot()}
+    if io_stats is not None:
+        binding["direct_io"]=io_stats
     sample["write_report"](REPORT/"binding.json",binding)
     # Native _load_file filters before get_tensor for the exact subset.
     # PLE is restored into its original native pinned allocation and the

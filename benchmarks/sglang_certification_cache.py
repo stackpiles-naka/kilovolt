@@ -147,7 +147,8 @@ def identity(weights, wide, mtp, image, command, *, docker):
     require(len(shards)==33,"unexpected checkpoint shard count")
     files=[weights/"config.json",*shards,wide/"summary.json",mtp/"summary.json"]
     root=Path(__file__).resolve().parent.parent
-    code=sorted([*root.glob("benchmarks/sglang_*.py"),*root.glob("kilovolt/*.py")])
+    code=sorted([*root.glob("benchmarks/sglang_*.py"),root/"benchmarks/io_profile.py",
+                 *root.glob("kilovolt/*.py")])
     inputs=[signature(p) for p in files]
     inputs.extend(image_signatures(wide,mtp,image,docker))
     require(len(inputs)==119 and len({x["path"] for x in inputs})==119,
