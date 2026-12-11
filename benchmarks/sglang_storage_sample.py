@@ -431,7 +431,7 @@ def capture(runner, role, output_dir):
     write_report(out / "target.json", {"schema": ROLE_SCHEMA, "role": role, "summary": result})
 
 
-def restore(directory):
+def restore(directory, *, return_views=False):
     """Fresh standalone process: reconstruct selected storage/view identities."""
     import torch
     root = Path(directory)
@@ -514,6 +514,8 @@ def restore(directory):
               "readback_sha256_seconds": time.perf_counter()-verify_start,
               "total_seconds": time.perf_counter()-start,
               "scope": "standalone restored views, not a serving model"}
+    if return_views:
+        return result, views
     print("KILOVOLT_SAMPLE_RESTORE " + json.dumps(result), flush=True)
 
 

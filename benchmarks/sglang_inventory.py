@@ -111,7 +111,7 @@ def _kilovolt_inventory_scope(fn):
     return "".join(lines)
 
 
-def prepare(image, directory):
+def prepare(image, directory, *, rebind=False):
     cid = docker("create", "--pull=never", "--network", "none",
                  "--entrypoint", "python3", image, "-c", "pass")
     originals = {}
@@ -129,6 +129,9 @@ def prepare(image, directory):
     for rel, patch in zip(SOURCES, (patch_loader, patch_runner)):
         path = directory / pathlib.Path(rel).name
         source = patch(originals[rel])
+        if rebind and rel == "model_loader/loader.py":
+            from benchmarks.sglang_sample_rebind import patch_loader as patch_rebind
+            source = patch_rebind(source)
         compile(source, str(path), "exec")
         path.write_text(source, encoding="utf-8")
         path.chmod(0o644)
@@ -158,12 +161,15 @@ def main():
     p.add_argument("--weights", type=pathlib.Path, required=True)
     p.add_argument("--output-dir", type=pathlib.Path, required=True)
     p.add_argument("--timeout", type=int, default=1200)
-    p.add_argument("--sample-image", action="store_true", help="006b verified native-storage sample")
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument("--sample-image", action="store_true", help="006b verified native-storage sample")
+    modes.add_argument("--sample-rebind", type=pathlib.Path, help="006c: completed 006b-r2 report directory")
     args = p.parse_args()
     out = args.output_dir.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    experiment = "006b-sample" if args.sample_image else "006a"
-    role_schema = "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
+    rebind = args.sample_rebind is not None
+    experiment = "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    role_schema = "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
     experiment_start = time.monotonic()
@@ -193,6 +199,19 @@ def main():
             raise RuntimeError("checkpoint structure mismatch")
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
+        image_mounts = []
+        if rebind:
+            from benchmarks.sglang_sample_rebind import check_manifest
+            prior = args.sample_rebind.resolve(strict=True)
+            report = json.loads((prior / "summary.json").read_text())
+            if (report["status"] != "completed" or report["image"] != IMAGE or
+                report["config_sha256"] != status["config_sha256"] or
+                report["restore"]["verified_bytes"] != 872939712 or
+                report["restore"]["status"] != "completed"):
+                raise RuntimeError("incompatible sample report")
+            check_manifest(report["target"]["manifest"])
+            image_mounts = ["--mount", f"type=bind,src={prior / 'sample-image'},dst=/kilovolt-sample,readonly"]
+            status["sample_manifest_verified"] = True
         if args.sample_image:
             import shutil
             if shutil.disk_usage(out).free < 3 * 1024**3:
@@ -201,12 +220,16 @@ def main():
                 raise RuntimeError("sample checkpoint config mismatch")
         with tempfile.TemporaryDirectory(prefix="kilovolt-" + experiment + "-") as tmp:
             tmp = pathlib.Path(tmp)
-            mounts, hashes, notes = prepare(IMAGE, tmp)
+            mounts, hashes, notes = prepare(IMAGE, tmp, rebind=rebind)
             status["patched_source_sha256"] = hashes
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
-            probe = pathlib.Path(__file__).with_name("sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            probe = pathlib.Path(__file__).with_name("sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            if rebind:
+                sample_file = pathlib.Path(__file__).with_name("sglang_storage_sample.py")
+                (probe_dir / "storage_sample.py").write_bytes(sample_file.read_bytes())
+                status["storage_sample_sha256"] = digest(sample_file.read_bytes())
             (probe_dir / "inventory.py").write_bytes(probe.read_bytes())
             status["probe_sha256"] = digest(probe.read_bytes())
             cache = tmp / "cache"
@@ -221,7 +244,7 @@ def main():
             t = time.monotonic()
             cid = docker(
                 "create", "--name", name, "--pull=never", "--gpus", "all",
-                "--network", "none", "--shm-size", "1g", *mounts,
+                "--network", "none", "--shm-size", "1g", *mounts, *image_mounts,
                 "--mount", f"type=bind,src={weights},dst=/weights,readonly",
                 "--mount", f"type=bind,src={cache},dst=/cache",
                 "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
@@ -235,7 +258,11 @@ def main():
                 while True:
                     elapsed = time.monotonic() - t
                     if all((out / (r + ".json")).is_file() for r in ("target", "draft")):
-                        break
+                        if not rebind:
+                            break
+                        if "The server is fired up and ready to roll!" in docker("logs", cid):
+                            status["server_ready_seconds"] = elapsed
+                            break
                     if available_gib() < 3:
                         raise RuntimeError("low available host memory")
                     if elapsed > args.timeout:
@@ -253,6 +280,21 @@ def main():
                     status[role] = item["summary"]
                     print(role, json.dumps(item["summary"]), flush=True)
                 status["capture_wall_seconds"] = time.monotonic()-t
+                if rebind:
+                    from benchmarks.sglang_sample_rebind import CLIENT
+                    if status["target"]["status"] != "verified":
+                        raise RuntimeError("target live verification incomplete")
+                    log = docker("exec", cid, "python3", "-c", CLIENT, timeout=args.timeout)
+                    (out / "client.log").write_text(log + "\n")
+                    lines = [line for line in log.splitlines() if line.startswith("KILOVOLT_006C_CLIENT ")]
+                    if len(lines) != 1:
+                        raise RuntimeError("missing/duplicate pilot client result")
+                    result = json.loads(lines[0].split(" ", 1)[1])
+                    if result["status"] != "completed" or result["concurrent_requests"] != 11:
+                        raise RuntimeError("incomplete smoke test")
+                    status["client"] = result
+                    (out / "client.json").write_text(json.dumps(result, indent=2) + "\n")
+                    print(lines[0], flush=True)
             finally:
                 # Stop only our own container. Capture is intentionally not a
                 # ready-server test; downstream initialization may have begun.
@@ -304,7 +346,7 @@ def main():
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":

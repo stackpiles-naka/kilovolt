@@ -1,0 +1,85 @@
+{
+  "experiment": "006b-sample-r2",
+  "date": "2026-12-11",
+  "status": "completed",
+  "code_revision": "6809240246ac0cc752d0dc7f0127aad07e4a39f2",
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+  "checkpoint_bytes": 60165780266,
+  "checkpoint_shards": 33,
+  "probe_sha256": "991b1088e0d61736df538d4c87eed98b5e0b9bbca3b185e87dde48120591611a",
+  "canonical_manifest_sha256": "cdaf795150c9b23d5fe6645a481d9d25467effef4cb937c7f1629ab15e69cf93",
+  "environment": {
+    "torch": "2.14.1+cu130",
+    "cuda": "13.0",
+    "device_capability": [
+      12,
+      1
+    ]
+  },
+  "source_proof": {
+    "checks": 1544,
+    "checkpoint_bytes": 872939648,
+    "runtime_bytes": 872939712,
+    "conversion": {
+      "name": "model.layers.0.linear_attn.A_log",
+      "source_dtype": "torch.bfloat16",
+      "runtime_dtype": "torch.float32",
+      "source_bytes": 64,
+      "runtime_bytes": 128
+    },
+    "seconds": 0.7147177759907208
+  },
+  "capture": {
+    "bytes": 872939712,
+    "gpu_bytes": 856162496,
+    "pinned_cpu_prefix_bytes": 16777216,
+    "ple_rows": 131072,
+    "ple_full_bytes": 20480458752,
+    "blocks": 9,
+    "views": 14,
+    "unique_objects": 12,
+    "seconds": 0.7797643590020016,
+    "cuda_allocated_before": 39140939264,
+    "cuda_allocated_after": 39140939264,
+    "block_bytes": [
+      50593792,
+      65536,
+      128,
+      64,
+      536870912,
+      268435456,
+      131072,
+      65536,
+      16777216
+    ]
+  },
+  "restore": {
+    "verified_bytes": 872939712,
+    "read_hash_copy_seconds": 0.44506923598237336,
+    "bind_and_verify_seconds": 0.36684866598807275,
+    "readback_sha256_seconds": 0.3665311239892617,
+    "total_seconds": 0.8119184139650315,
+    "scope": "standalone restored views, not serving model"
+  },
+  "timings": {
+    "target_load_s": 37.35,
+    "draft_load_s": 7.61,
+    "capture_wall_seconds": 71.17905257601524,
+    "experiment_wall_seconds": 80.42542469699401
+  },
+  "source_report_sha256": {
+    "draft": "683e128314b9342bdbf44cf0552f4c6f270682c1deb4ef4705ec7960f668c04f",
+    "target": "0847c005004e0b5ae735fbd9c4fc9f15fa1957aeeaa29b21009dd162aebb3eb7",
+    "summary": "7e8bba5851833787c1ccf711e0fa4f85d75468c2178f480442969ba16c08aa46",
+    "restore": "4bcfc0ae6648e37394b0a645545338954e4e3faf8562ab20c8c71332bbec973e",
+    "execution": "b81c14ef5014250f4ce78afeac226bc866589624717a7b5c138c8216078765fb",
+    "server": "e0225080339d9746a5bd42cd1eb255489402cc790d192e22f541563abfde696e",
+    "restore_log": "a5190f4f985ffc154adc42ab7d4a909b07aa20433db8ba67f02f0e8b15e98f5e"
+  },
+  "notes": [
+    "All seven supplied files agree on the successful result; runtime bytes compared to source and SHA256 checked after restore.",
+    "Only first-layer GDN and MoE plus PLE prefix; draft not captured. No server readiness/inference or full checkpoint equality claim.",
+    "Single fresh restore after image capture; cache residency not controlled; timed restore excludes process/CUDA initialization. No full-model speed extrapolation claim."
+  ]
+}

@@ -8,6 +8,7 @@
 - [Experiment 005g: DGX Spark optimized SGLang baseline](005g-dgx-spark.md) · [curated JSON measurements](005g-dgx-spark.json)
 - [Experiment 005g: production startup follow-up](005g-production.md)
 - [Experiment 006a: DGX Spark model inventory](006a-dgx-spark.md) · [curated JSON](006a-dgx-spark.json)
+- [Experiment 006b sample: verified native storage restore](006b-sample-r2-dgx-spark.md) · [curated JSON](006b-sample-r2-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 

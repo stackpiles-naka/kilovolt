@@ -8,6 +8,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 [006a inventory](research/results/006a-dgx-spark.md) completed: 62.80 GB per-role storage sum before cross-role deduplication, including 20.48 GB pinned host PLE. Native restore boundary, initialization and cross-role sharing remain open. Next: 006b exact installed-source contract preflight and a verified restore prototype.
 
+[006b sample restore](research/results/006b-sample-r2-dgx-spark.md) completed: 872,939,712 bytes verified in 0.812 s timed standalone restore. Next: 006c native-model binding pilot; full SGLang restore not yet demonstrated.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |
