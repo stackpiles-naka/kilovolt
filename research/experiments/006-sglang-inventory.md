@@ -63,3 +63,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006e MTP pilot
 
 [006d results and next protocol](../results/006d-ple-direct-dgx-spark.md). Run `--mtp-capture` with the isolated H4R harness, then `--wide-rebind <wide-capture-directory> --wide-fast --ple-direct --mtp-rebind <mtp-capture-directory>` with separate output directories. The 805.50 MB draft image contains four source-proven expert Parameters only. Every other draft input and native processing remains unchanged. First GPU test pending; this is not a full-model snapshot or timing improvement claim.
+
+## 006f draft role selection
+
+Reuse completed 006c wide capture and 006e MTP capture; add `--draft-role-selective` to the 006e rebind command. See [006e result and 006f protocol](../results/006e-mtp-dgx-spark.md). The new filter omits only keys ignored by the pinned native draft loader plus the certified expert image subset. Actual mapper and native input stream gates must pass. GPU test pending. Native embedding remains loaded; no later alias assumption.

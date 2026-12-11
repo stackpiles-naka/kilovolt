@@ -53,6 +53,9 @@ def patch_loader(source):
         return "\n".join(m.group(1) + line for line in [
             "_role = _KILOVOLT_DRAFT_LOAD.get()",
             'assert _role is not None, "unknown loader role"',
+            'if _role and __import__("os").environ.get("KILOVOLT_DRAFT_ROLE_SELECTIVE") == "1":',
+            '    if source.prefix or self.load_config.draft_model_idx is not None:',
+            '        raise RuntimeError("unsupported draft source prefix or model-index transform")',
             "weight_loader_disable_mmap = get_model().weight_loader_disable_mmap and not _role",
             'logger.info("KILOVOLT_LOAD_PATH draft=%s disable_mmap=%s", _role, weight_loader_disable_mmap)',
         ])
@@ -189,12 +192,16 @@ def main():
                        help="006e: capture source-proven MTP expert storage")
     p.add_argument("--mtp-rebind",type=pathlib.Path,
                    help="006e: completed MTP capture directory; requires PLE direct")
+    p.add_argument("--draft-role-selective",action="store_true",
+                   help="006f: source-proven native MTP role filtering")
     p.add_argument("--wide-fast", action="store_true", help="006c: certified selective and pipelined wide restore")
     p.add_argument("--selective-reader", choices=("mmap","readinto"), default="mmap",
                    help="wide-fast mixed-shard reader; readinto verifies retained native-source digests")
     p.add_argument("--ple-direct",action="store_true",
                    help="006d: certified PLE logical image into native pinned storage")
     args = p.parse_args()
+    if args.draft_role_selective and args.mtp_rebind is None:
+        p.error("--draft-role-selective requires --mtp-rebind")
     if args.mtp_rebind is not None and not args.ple_direct:
         p.error("--mtp-rebind requires --ple-direct")
     if args.ple_direct and (not args.wide_fast or args.selective_reader!="mmap"):
@@ -208,7 +215,7 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -305,6 +312,9 @@ def main():
                              "--env","KILOVOLT_MTP_MANIFEST_SHA256="+mtp_manifest_sha,
                              "--mount",f"type=bind,src={prior / 'mtp-image'},dst=/kilovolt-mtp,readonly"]
             status["mtp_manifest_sha256"]=mtp_manifest_sha
+            if args.draft_role_selective:
+                image_mounts += ["--env","KILOVOLT_DRAFT_ROLE_SELECTIVE=1"]
+                status["draft_role_selective"]=True
         if rebind and not wide:
             from benchmarks.sglang_sample_rebind import check_manifest
             prior = args.sample_rebind.resolve(strict=True)
@@ -346,6 +356,10 @@ def main():
                 payload=mtp_file.read_bytes()
                 (probe_dir/"mtp_image.py").write_bytes(payload)
                 status["mtp_probe_sha256"]=digest(payload)
+                if args.draft_role_selective:
+                    payload=pathlib.Path(__file__).with_name("sglang_draft_role.py").read_bytes()
+                    (probe_dir/"draft_role.py").write_bytes(payload)
+                    status["draft_role_source_sha256"]=digest(payload)
             if fast:
                 wide_file = pathlib.Path(__file__).with_name("sglang_wide_storage.py")
                 (probe_dir / "wide_storage.py").write_bytes(wide_file.read_bytes())
@@ -550,10 +564,26 @@ def main():
             if args.mtp_rebind is not None:
                 from benchmarks.sglang_mtp_image import TOTAL_BYTES as MTP_BYTES, SOURCE_KEYS as MTP_KEYS
                 d=status["draft"]
+                expected_omission={"omitted_keys":MTP_KEYS,"omitted_checkpoint_bytes":MTP_BYTES}
+                if args.draft_role_selective:
+                    from benchmarks.sglang_draft_role import CHECKPOINT_KEYS, CHECKPOINT_PAYLOAD_BYTES, digest as role_digest
+                    plan=d["role_plan"]
+                    expected_omission={k:plan[k] for k in expected_omission}
+                    if (not plan["mapper_equivalence"] or
+                        plan["restored_expert_keys"]!=MTP_KEYS or plan["restored_expert_bytes"]!=MTP_BYTES or
+                        plan["omitted_keys"]+plan["retained_keys"]!=CHECKPOINT_KEYS or
+                        plan["omitted_checkpoint_bytes"]+plan["retained_bytes"]!=CHECKPOINT_PAYLOAD_BYTES or
+                        plan["native_ignored_keys"]+MTP_KEYS!=plan["omitted_keys"] or
+                        plan["native_ignored_bytes"]+MTP_BYTES!=plan["omitted_checkpoint_bytes"] or
+                        d["role_stream"]!={"status":"verified","keys":plan["retained_keys"],
+                                           "bytes":plan["retained_bytes"],"plan_sha256":role_digest(plan)} or
+                        d["selective"]["materialized_bytes"]!=plan["retained_bytes"] or
+                        len(d["selective"]["shard_materialization"])!=33):
+                        raise RuntimeError("incomplete draft role selection")
                 if (d["status"]!="verified" or d["verified_bytes"]!=MTP_BYTES
                     or d["source_checks"]!=MTP_KEYS or d["manifest_sha256"]!=mtp_manifest_sha
                     or not d["native_storage_identity_preserved"]
-                    or d["omission"]!={"omitted_keys":MTP_KEYS,"omitted_checkpoint_bytes":MTP_BYTES}):
+                    or d["omission"]!=expected_omission):
                     raise RuntimeError("incomplete MTP native restore")
             status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
                           experiment_wall_seconds=time.monotonic()-experiment_start)
@@ -565,7 +595,7 @@ def main():
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006E_MTP_CAPTURE_COMPLETED" if args.mtp_capture else "EXPERIMENT_006E_MTP_REBIND_COMPLETED" if args.mtp_rebind is not None else "EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006F_DRAFT_SELECTIVE_COMPLETED" if args.draft_role_selective else "EXPERIMENT_006E_MTP_CAPTURE_COMPLETED" if args.mtp_capture else "EXPERIMENT_006E_MTP_REBIND_COMPLETED" if args.mtp_rebind is not None else "EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":

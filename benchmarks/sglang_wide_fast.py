@@ -242,7 +242,7 @@ def certify_retained(shards, plan):
 class SelectiveShardFilter:
     """Created on caller thread, shared by native bounded shard workers."""
     def __init__(self, paths, expected, expected_bytes, report_dir=REPORT,
-                 *, reader="mmap", certificate=None, report_prefix=""):
+                 *, reader="mmap", certificate=None, report_prefix="", normalize_names=True):
         require(report_prefix in ("","draft-"),"unexpected report prefix")
         self.report_prefix=report_prefix
         require(reader in ("mmap","readinto"),"unsupported selective reader")
@@ -262,10 +262,11 @@ class SelectiveShardFilter:
             path = os.fspath(value)
             require(path not in self.plan, "duplicate shard")
             rows = header_extents(path)
-            omitted = {key for key in rows
-                       if key.replace("model.language_model.", "model.") in self.expected}
+            def normalize(key):
+                return key.replace("model.language_model.", "model.") if normalize_names else key
+            omitted = {key for key in rows if normalize(key) in self.expected}
             for key in omitted:
-                name = key.replace("model.language_model.", "model.")
+                name = normalize(key)
                 require(name not in seen, "duplicate omitted key: " + name)
                 seen.add(name)
                 count += rows[key]
@@ -389,6 +390,14 @@ def mtp_enabled():
     return os.environ.get("KILOVOLT_MTP_MODE")=="rebind"
 
 
+def draft_role_enabled():
+    return os.environ.get("KILOVOLT_DRAFT_ROLE_SELECTIVE","0")=="1"
+
+
+def draft_role_module():
+    return runpy.run_path(str(PROBE/"draft_role.py"))
+
+
 def make_draft_filter(paths):
     require(mtp_enabled(),"unexpected draft selective filter")
     require(len(paths)==33 and all(Path(p).parent==Path("/weights") for p in paths),
@@ -396,8 +405,14 @@ def make_draft_filter(paths):
     mtp=mtp_module()
     expected=mtp["source_names"]()
     require(len(expected)==mtp["SOURCE_KEYS"],"unexpected draft source plan")
-    # Do not omit target-branch source keys yet: prove only the actual
-    # restored MTP expert subset. Other draft materialization stays native.
+    if draft_role_enabled():
+        omitted,plan=draft_role_module()["build_plan"](paths,header_extents,
+                                                       expected,mtp["TOTAL_BYTES"])
+        sample_module()["write_report"](REPORT/"draft-role-plan.json",plan)
+        return SelectiveShardFilter(paths,omitted,plan["omitted_checkpoint_bytes"],
+                                    reader="mmap",report_prefix="draft-",
+                                    normalize_names=False)
+    # Default remains the verified 006e expert-only omission.
     return SelectiveShardFilter(paths,expected,mtp["TOTAL_BYTES"],
                                 reader="mmap",report_prefix="draft-")
 
@@ -405,6 +420,8 @@ def make_draft_filter(paths):
 def prepare_draft(model,weights):
     require(mtp_enabled(),"unexpected draft restore")
     mtp_module()["restore_native"](model,globals())
+    if draft_role_enabled():
+        return draft_role_module()["checked_weights"](weights,REPORT)
     return weights
 
 

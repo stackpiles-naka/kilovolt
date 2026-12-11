@@ -240,8 +240,19 @@ def verify_live(model,fast):
     omission=json.loads((REPORT/"draft-omission.json").read_text())
     require(binding["status"]=="bound" and binding["manifest_sha256"]==canonical(m)
             and binding["reused_bytes"]==TOTAL_BYTES,"incomplete draft binding")
-    require(omission=={"omitted_keys":SOURCE_KEYS,"omitted_checkpoint_bytes":TOTAL_BYTES},
-            "incomplete draft omission")
+    role_plan=stream=None
+    expected={"omitted_keys":SOURCE_KEYS,"omitted_checkpoint_bytes":TOTAL_BYTES}
+    if fast["draft_role_enabled"]():
+        role_plan=json.loads((REPORT/"draft-role-plan.json").read_text())
+        stream=json.loads((REPORT/"draft-role-stream.json").read_text())
+        require(role_plan["mapper_equivalence"] and
+                role_plan["restored_expert_keys"]==SOURCE_KEYS and
+                role_plan["restored_expert_bytes"]==TOTAL_BYTES and
+                stream=={"status":"verified","keys":role_plan["retained_keys"],
+                         "bytes":role_plan["retained_bytes"],
+                         "plan_sha256":canonical(role_plan)},"incomplete draft role proof")
+        expected={k:role_plan[k] for k in expected}
+    require(omission==expected,"incomplete draft omission")
     require(getattr(model,"_kilovolt_mtp_identity",None)==native_identity(model),
             "native draft storage replaced after load")
     proof,proof_s=prove(model,sample)
@@ -258,6 +269,11 @@ def verify_live(model,fast):
             "source_proof_seconds":proof_s,"verification_seconds":time.perf_counter()-started,
             "memory_after_reclaim":fast["snapshot"](),
             "scope":"four native MTP expert parameters; other draft state remains native"}
+    if role_plan is not None:
+        require(result["selective"]["materialized_bytes"]==role_plan["retained_bytes"] and
+                sum(s["retained_keys"] for s in result["selective"]["shard_materialization"])==role_plan["retained_keys"],
+                "draft role materialization totals differ")
+        result.update(role_plan=role_plan,role_stream=stream)
     return result
 
 
