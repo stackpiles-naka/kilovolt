@@ -166,6 +166,7 @@ def main():
     role_schema = "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
+    experiment_start = time.monotonic()
     try:
         active = docker("ps", "--format", "{{.Names}}").splitlines()
         if any(n == "light-qwen4-35b-fp8" or n.startswith("kilovolt-00") for n in active):
@@ -289,7 +290,8 @@ def main():
                     print(lines[0], flush=True)
                 finally:
                     docker("rm", "-f", name, check=False)
-            status.update(status="completed", wall_seconds=status["capture_wall_seconds"])
+            status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
+                          experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
         status["error"] = type(exc).__name__ + ": " + str(exc)
         raise

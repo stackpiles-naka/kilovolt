@@ -288,6 +288,25 @@ def describe(selected):
     ):
         if len({by_path[lp+n][field] for n in names}) != 1:
             fail("expected native alias missing: " + repr(names))
+    # Only source-compared views count as initialization evidence. Derived
+    # views and duplicate Parameter paths must not hide gaps or overlaps.
+    excluded = {lp + name for name in (
+        "_fused_in_proj_weight", "attn.conv_weights", "attn.A_log", "attn.dt_bias"
+    )}
+    verified_ranges = {b["id"]: [] for b in blocks}
+    for v in views:
+        if v["path"] not in excluded:
+            lo = v["byte_offset"]
+            hi = lo + math.prod(v["shape"]) * DTYPE_BYTES[v["dtype"]]
+            verified_ranges[v["block"]].append((lo, hi))
+    for b in blocks:
+        end = 0
+        for lo, hi in sorted(verified_ranges[b["id"]]):
+            if lo != end:
+                fail("source-verified ranges overlap or leave a gap")
+            end = hi
+        if end != b["nbytes"]:
+            fail("source-verified ranges do not cover storage")
     return manifest, raw
 
 
