@@ -84,8 +84,8 @@ def unique_object(pairs):
     return result
 
 
-def header_extents(path):
-    """Read header only; let native safetensors validate actual materialization."""
+def read_header(path):
+    """Strict extent partition; payloads are not read by this function."""
     path = Path(path)
     with path.open("rb") as f:
         raw = f.read(8)
@@ -104,14 +104,150 @@ def header_extents(path):
         lo, hi = item["data_offsets"]
         require(type(lo) is int and type(hi) is int and 0 <= lo <= hi <= payload,
                 "invalid safetensors extent")
-        rows[key] = hi-lo
-    require(sum(rows.values()) == payload, "safetensors payload coverage mismatch")
-    return rows
+        rows[key] = item
+    end = 0
+    for lo, hi in sorted(row["data_offsets"] for row in rows.values()):
+        require(lo == end, "safetensors overlapping or uncovered extent")
+        end = hi
+    require(end == payload, "safetensors payload coverage mismatch")
+    return 8+size, rows
+
+
+def header_extents(path):
+    _, rows = read_header(path)
+    return {key: row["data_offsets"][1]-row["data_offsets"][0]
+            for key,row in rows.items()}
+
+
+def canonical_digest(value):
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":"),
+                                     ensure_ascii=True).encode()).hexdigest()
+
+
+# Intentionally limited to byte-addressable types supported by the installed
+# torch build. Unknown, sub-byte or packed dtypes fail closed.
+HEADER_DTYPES = {
+    "BOOL":"bool", "U8":"uint8", "I8":"int8", "U16":"uint16", "I16":"int16",
+    "U32":"uint32", "I32":"int32", "U64":"uint64", "I64":"int64",
+    "F16":"float16", "BF16":"bfloat16", "F32":"float32", "F64":"float64",
+    "F8_E4M3":"float8_e4m3fn", "F8_E5M2":"float8_e5m2",
+}
+
+
+def descriptor(row):
+    import torch
+    require(row.get("dtype") in HEADER_DTYPES,"unsupported checkpoint dtype")
+    dtype = getattr(torch,HEADER_DTYPES[row["dtype"]])
+    shape = row["shape"]
+    require(isinstance(shape,list) and len(shape)<=16 and
+            all(type(x) is int and 0<=x<=2**31-1 for x in shape),"invalid tensor shape")
+    lo,hi=row["data_offsets"]
+    itemsize=torch.empty((),dtype=dtype,device="cpu").element_size()
+    require(math.prod(shape)*itemsize==hi-lo,"tensor byte extent disagrees with shape/dtype")
+    return dtype,shape,hi-lo
+
+
+def tensor_digest(tensor):
+    import torch
+    require(tensor.device.type=="cpu" and tensor.is_contiguous(),"expected contiguous CPU tensor")
+    raw=tensor.detach().reshape(-1).view(torch.uint8)
+    return hashlib.sha256(memoryview(raw.numpy())).hexdigest()
+
+
+def readinto_exact(f, dest):
+    n=0
+    while n<len(dest):
+        count=f.readinto(dest[n:])
+        require(count is not None and count>0,"truncated tensor payload")
+        n+=count
+
+
+def readinto_shard(path, names, certificate):
+    """Read only retained extents directly into their final CPU storage.
+
+    The native safetensors implementation produced the certificate during the
+    source preflight. Validate the actual bytes here before returning tensors.
+    No mmap of payloads and no weight-file rewrite.
+    """
+    import torch
+    base, rows = read_header(path)
+    require(set(names)<=set(rows) and set(certificate)==set(names),
+            "retained certificate key coverage mismatch")
+    result={}
+    read_s=hash_s=allocation_s=0.0
+    nbytes=0
+    with open(path,"rb",buffering=0) as f:
+        for name in sorted(names,key=lambda key:rows[key]["data_offsets"][0]):
+            row=rows[name]
+            dtype,shape,size=descriptor(row)
+            expected=certificate[name]
+            require(expected["dtype"]==str(dtype) and expected["shape"]==shape and
+                    expected["nbytes"]==size,"retained descriptor mismatch: "+name)
+            t=time.perf_counter()
+            raw=torch.empty(size,dtype=torch.uint8,device="cpu")
+            mv=memoryview(raw.numpy())
+            allocation_s+=time.perf_counter()-t
+            t=time.perf_counter()
+            f.seek(base+row["data_offsets"][0])
+            readinto_exact(f,mv)
+            read_s+=time.perf_counter()-t
+            t=time.perf_counter()
+            require(hashlib.sha256(mv).hexdigest()==expected["sha256"],
+                    "retained tensor checksum mismatch: "+name)
+            hash_s+=time.perf_counter()-t
+            result[name]=raw.view(dtype).reshape(shape)
+            nbytes+=size
+            del mv,raw
+    return result,{"payload_bytes_read":nbytes,"file_read_s":read_s,
+                   "sha256_s":hash_s,"allocation_s":allocation_s}
+
+
+def certify_retained(shards, plan):
+    """Independent native-reader SHA-256 of every retained mixed-shard tensor."""
+    from safetensors import safe_open
+    started=time.perf_counter()
+    cert={"schema":"kilovolt-retained-source-1","checkpoint_sha256":CHECKPOINT_SHA256,
+          "index_sha256":INDEX_SHA256,"shards":{}}
+    total=count=0
+    stats=[]
+    for value in shards:
+        path=os.fspath(value)
+        names,omit=plan[path]
+        if not omit:
+            continue
+        _,rows=read_header(path)
+        per={}
+        t=time.perf_counter()
+        with safe_open(path,framework="pt",device="cpu") as f:
+            require(set(f.keys())==names,"native certificate shard key mismatch")
+            for name in sorted(names-omit):
+                dtype,shape,size=descriptor(rows[name])
+                tensor=f.get_tensor(name)
+                require(tensor.dtype==dtype and list(tensor.shape)==shape and
+                        tensor.numel()*tensor.element_size()==size,"native certificate descriptor mismatch")
+                per[name]={"dtype":str(dtype),"shape":shape,"nbytes":size,
+                           "sha256":tensor_digest(tensor)}
+                total+=size
+                count+=1
+                del tensor
+        cert["shards"][Path(path).name]=per
+        stats.append({"shard":Path(path).name,"keys":len(per),
+                      "bytes":sum(v["nbytes"] for v in per.values()),
+                      "seconds":time.perf_counter()-t})
+    return cert,{"status":"certified","sha256":canonical_digest(cert),"keys":count,
+                 "bytes":total,"shards":len(stats),"seconds":time.perf_counter()-started,
+                 "per_shard":stats}
 
 
 class SelectiveShardFilter:
     """Created on caller thread, shared by native bounded shard workers."""
-    def __init__(self, paths, expected, expected_bytes, report_dir=REPORT):
+    def __init__(self, paths, expected, expected_bytes, report_dir=REPORT,
+                 *, reader="mmap", certificate=None):
+        require(reader in ("mmap","readinto"),"unsupported selective reader")
+        self.reader=reader
+        self.certificate=certificate
+        self.shard_stats={}
+        self.direct_stats={}
         self.expected = set(expected)
         self.plan = {}
         self.lock = threading.Lock()
@@ -135,6 +271,15 @@ class SelectiveShardFilter:
         require(seen == self.expected and count == expected_bytes,
                 "selective source key/byte coverage mismatch")
         self.expected_bytes = expected_bytes
+        if self.reader=="readinto":
+            require(isinstance(certificate,dict) and
+                    certificate.get("schema")=="kilovolt-retained-source-1" and
+                    certificate.get("checkpoint_sha256")==CHECKPOINT_SHA256 and
+                    certificate.get("index_sha256")==INDEX_SHA256,"invalid retained certificate")
+            expected_shards={Path(p).name:names-omit for p,(names,omit) in self.plan.items() if omit}
+            require(set(certificate["shards"])==set(expected_shards),"retained certificate shard mismatch")
+            for shard,names in expected_shards.items():
+                require(set(certificate["shards"][shard])==names,"retained certificate key mismatch")
 
     def omits(self, path):
         return bool(self.plan[os.fspath(path)][1])
@@ -144,18 +289,41 @@ class SelectiveShardFilter:
         path = os.fspath(path)
         names, omitted = self.plan[path]
         require(bool(omitted), "unfiltered shard entered selective branch")
-        with safe_open(path, framework="pt", device="cpu") as f:
-            require(set(f.keys()) == names, "shard header keys changed")
-            # Crucial: no get_tensor call for the certified omitted names.
-            result = {name: f.get_tensor(name) for name in sorted(names-omitted)}
+        direct=None
+        if self.reader=="readinto":
+            result,direct=readinto_shard(path,names-omitted,
+                                       self.certificate["shards"][Path(path).name])
+        else:
+            with safe_open(path, framework="pt", device="cpu") as f:
+                require(set(f.keys()) == names, "shard header keys changed")
+                # Crucial: no get_tensor call for the certified omitted names.
+                result = {name: f.get_tensor(name) for name in sorted(names-omitted)}
         with self.lock:
+            if direct is not None:
+                self.direct_stats[path]=direct
             require(path not in self.loaded, "duplicate selective shard materialization")
             self.loaded.add(path)
         return result
 
+    def record_shard(self,path,result,seconds):
+        path=os.fspath(path)
+        names,omit=self.plan[path]
+        require(set(result)==names-omit,"materialized key coverage mismatch")
+        item={"shard":Path(path).name,"mode":self.reader if omit else "native_buffered",
+              "retained_keys":len(result),"omitted_keys":len(omit),
+              "retained_bytes":sum(t.numel()*t.element_size() for t in result.values()),
+              "materialization_seconds":seconds}
+        with self.lock:
+            require(path not in self.shard_stats,"duplicate shard timing")
+            if path in self.direct_stats:
+                item.update(self.direct_stats[path])
+                require(item["payload_bytes_read"]==item["retained_bytes"],"direct read byte count mismatch")
+            self.shard_stats[path]=item
+
     def finish(self):
         planned = {p for p, (_, omitted) in self.plan.items() if omitted}
         require(self.loaded == planned, "incomplete selective shard consumption")
+        require(set(self.shard_stats)==set(self.plan),"incomplete materialization profile")
         result = {"omitted_keys": len(self.expected),
                   "omitted_checkpoint_bytes": self.expected_bytes}
         sample = sample_module()
@@ -164,6 +332,10 @@ class SelectiveShardFilter:
                  "unchanged_buffered_shards": len(self.plan)-len(planned),
                  "selected_shard_retained_keys": sum(len(names-omit) for names,omit in self.plan.values() if omit),
                  "selected_payload_materialized": False,
+                 "reader":self.reader,
+                 "shard_materialization":[self.shard_stats[p] for p in sorted(self.plan)],
+                 "materialized_bytes":sum(x["retained_bytes"] for x in self.shard_stats.values()),
+                 "direct_bytes_read":sum(x["payload_bytes_read"] for x in self.direct_stats.values()),
                  "iterator_elapsed_seconds": time.perf_counter()-self.started,
                  "scope": "logical tensor materialization skipped; physical disk reads not measured"}
         sample["write_report"](self.report_dir/"selective.json", stats)
@@ -176,7 +348,14 @@ def make_filter(paths):
             "unexpected source shard list")
     expected = set().union(*(wide["source_names"](i) for i in range(wide["LAYERS"])))
     require(len(expected)==SOURCE_KEYS,"source plan count")
-    return SelectiveShardFilter(paths, expected, SOURCE_BYTES)
+    reader=os.environ.get("KILOVOLT_SELECTIVE_READER","mmap")
+    certificate=None
+    if reader=="readinto":
+        certificate=json.loads((REPORT/"retained-certification.json").read_text())
+        require(canonical_digest(certificate)==os.environ["KILOVOLT_RETAINED_CERT_SHA256"],
+                "retained certificate digest mismatch")
+    return SelectiveShardFilter(paths, expected, SOURCE_BYTES, reader=reader,
+                                certificate=certificate)
 
 
 def patch_weight_utils(source):
@@ -195,6 +374,15 @@ def patch_weight_utils(source):
     require(lines[branch.lineno-1].strip()=="if disable_mmap:","unexpected shard branch")
     # Insert in reverse line order to preserve source locations.
     lines.insert(fn.end_lineno, "    if _kv_filter is not None:\n        _kv_filter.finish()\n")
+    lines.insert(inner.end_lineno,
+        "    _kv_original_load_file = _load_file\n"
+        "    def _load_file(st_file):\n"
+        "        if _kv_filter is None:\n"
+        "            return _kv_original_load_file(st_file)\n"
+        "        started = _kv_clock.perf_counter()\n"
+        "        result = _kv_original_load_file(st_file)\n"
+        "        _kv_filter.record_shard(st_file, result, _kv_clock.perf_counter()-started)\n"
+        "        return result\n")
     lines[branch.lineno-1:branch.lineno] = [
         "        if _kv_filter is not None and _kv_filter.omits(st_file):\n",
         "            result = _kv_filter.load(st_file)\n",
@@ -202,6 +390,7 @@ def patch_weight_utils(source):
     ]
     lines.insert(fn.body[0].end_lineno,
         "    from sglang.srt.model_loader.loader import _KILOVOLT_DRAFT_LOAD\n"
+        "    import time as _kv_clock\n"
         "    _kv_filter = None\n"
         "    if _KILOVOLT_DRAFT_LOAD.get() is False:\n"
         "        import runpy\n"
@@ -477,9 +666,18 @@ def audit():
             del layer
     require(sum(r["bytes"] for r in rows)==TOTAL_BYTES and
             sum(r["source_checks"] for r in rows)==SOURCE_KEYS,"audit incomplete")
-    print("KILOVOLT_FAST_AUDIT "+json.dumps({"status":"certified",
-          "index_sha256":INDEX_SHA256,"verified_bytes":TOTAL_BYTES,"source_checks":SOURCE_KEYS,
-          "audit_seconds":time.perf_counter()-started,"layers":rows}),flush=True)
+    result={"status":"certified",
+            "index_sha256":INDEX_SHA256,"verified_bytes":TOTAL_BYTES,"source_checks":SOURCE_KEYS,
+            "audit_seconds":time.perf_counter()-started,"layers":rows}
+    if os.environ.get("KILOVOLT_SELECTIVE_READER","mmap")=="readinto":
+        shards=sorted(Path("/weights").glob("*.safetensors"))
+        expected=set().union(*(wide["source_names"](i) for i in range(wide["LAYERS"])))
+        plan=SelectiveShardFilter(shards,expected,SOURCE_BYTES)
+        cert,stats=certify_retained(shards,plan.plan)
+        sample["write_report"](REPORT/"retained-certification.json",cert)
+        result["retained_certification"]=stats
+        print("KILOVOLT_RETAINED_CERTIFIED",stats["keys"],stats["bytes"],stats["seconds"],flush=True)
+    print("KILOVOLT_FAST_AUDIT "+json.dumps(result),flush=True)
 
 
 if __name__=="__main__":

@@ -51,3 +51,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006c-wide result and fast path
 
 [Measured results and fast-path protocol](../results/006c-wide-dgx-spark.md). Wide image capture and serving restoration succeeded; KV capacity was 5,673,024 versus 5,799,936 requested. Reuse the exact verified capture with `--wide-rebind <capture-directory> --wide-fast`. CPU certification and full source fingerprint are separated from measured startup, followed by selective native loading and bounded native destination restore. Preserve one final device hash check. No new payload image needed. Report capacity gate and memory diagnostics explicitly; full model coverage and strict performance equivalence remain open.
+
+## 006c-wide-fast result and retained-extent reader
+
+[Results and next protocol](../results/006c-wide-fast-dgx-spark.md). Use the existing exact wide image with `--wide-rebind <capture-directory> --wide-fast --selective-reader readinto`. Additional native-source certification for retained mixed-shard tensors happens before timed startup, and each directly read retained tensor is SHA-256 checked. No new image is needed. Other shards and draft unchanged. The new mode is an experimental opt-in; default mmap selective reader remains available for comparison.

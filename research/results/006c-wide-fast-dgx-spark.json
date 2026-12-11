@@ -1,0 +1,129 @@
+{
+  "experiment": "006c-wide-fast",
+  "date": "2026-12-11",
+  "code_revision": "714caaca53394593a896cf9529173ae3c8bb67d0",
+  "status": "completed",
+  "scope": "single native SGLang smoke start; selected storage only; not matched-cache comparison",
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "index_sha256": "581b2f89c4b1d9150e3331db0814257242c8b98817facd8c7f6ef9e7df64344d",
+  "checkpoint_fingerprint": "25117ac77b3a0acb253d52b23a7c394b9f6af6571580ac41048d8dc3c7c6282c",
+  "source_report_sha256": {
+    "summary": "3af5272bb1abd3e4e503fd3b9d92581cc233de8934853f7bd7cbf571ee8bee81",
+    "execution": "3a59b034186880c44d8da58a15043b18c3cb5cdbb5527736809768ad15f9e985"
+  },
+  "verified_bytes": 33739904640,
+  "verified_blocks": 280,
+  "verified_layers": 40,
+  "source_keys": 61650,
+  "reused_native_bytes": 32222090880,
+  "new_storage_bytes": 1517813760,
+  "omitted_checkpoint_bytes": 33739902720,
+  "filtered_shards": 23,
+  "unchanged_buffered_shards": 10,
+  "retained_mixed_shard_keys": 2590,
+  "checkpoint_fingerprint_s": 43.688129615969956,
+  "source_certification_s": 33.934206628997345,
+  "checkpoint_stat_guard_passed": true,
+  "restore_bind_s": 18.754959818033967,
+  "pipeline_sum": {
+    "bytes_read": 33739904640,
+    "bytes_hashed": 33739904640,
+    "bytes_h2d": 33739904640,
+    "block_checksums_verified": 280,
+    "file_read_s": 10.633248226484284,
+    "sha256_worker_sum_s": 14.233259437023662,
+    "copy_submit_s": 0.23882298317039385,
+    "copy_wait_s": 0.6750604344415478,
+    "reader_slot_wait_s": 6.062931159453001,
+    "consumer_ready_wait_s": 17.086461665749084,
+    "hash_worker_max_active_sum_s": 9.661508403369226,
+    "read_hash_copy_wall_sum_s": 18.062597360054497
+  },
+  "layer_groups": [
+    {
+      "layers": [
+        0,
+        12
+      ],
+      "bytes": 10978133888,
+      "file_read_s": 9.251516488962807,
+      "restore_bind_sum_s": 9.65548401203705
+    },
+    {
+      "layers": [
+        13,
+        39
+      ],
+      "bytes": 22761770752,
+      "file_read_s": 1.381731737521477,
+      "restore_bind_sum_s": 8.565699966915417
+    }
+  ],
+  "native_iterator_elapsed_s": 40.05081520200474,
+  "final_device_verification_s": 14.172672630986199,
+  "startup": {
+    "load_weight_s": 86.45125404605642,
+    "ready_s": 207.27910645498196,
+    "experiment_wall_s": 307.86791408399586,
+    "kv_allocate_s": 5.173538742994424,
+    "scheduler_s": 165.21886353904847,
+    "tokenizer_s": 170.50054850202287,
+    "graph_s": [
+      42.78428016899852,
+      2.811261739989277,
+      0.4744217619881965
+    ]
+  },
+  "memory": {
+    "before_bind": {
+      "allocated": 39066590720,
+      "reserved": 39109787648,
+      "inactive_split": 43196928
+    },
+    "after_bind": {
+      "allocated": 39066590720,
+      "reserved": 40682651648,
+      "inactive_split": 257106432
+    },
+    "after_bind_reclaim": {
+      "allocated": 39066566144,
+      "reserved": 39323697152,
+      "inactive_split": 257131008
+    },
+    "target_after_final_reclaim": {
+      "allocated": 39140939264,
+      "reserved": 39401291776,
+      "inactive_split": 260352512,
+      "driver_free": 4001562624,
+      "host_memavailable_kib": 60562160,
+      "pinned_active": 0,
+      "pinned_cached_allocator_bytes": 150994953
+    },
+    "draft_after_reclaim": {
+      "allocated": 42087341568,
+      "reserved": 42240835584,
+      "inactive_split": 153494016,
+      "driver_free": 1895124992,
+      "host_memavailable_kib": 57859244,
+      "pinned_active": 0,
+      "pinned_cached_allocator_bytes": 150994953
+    }
+  },
+  "serving": {
+    "requests_completed": 14,
+    "concurrent_requests": 11,
+    "batch_output_tokens": 704,
+    "batch_wall_s": 9.311129379959311,
+    "context_length": 524288,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "max_total_num_tokens": 5799936,
+    "kv_capacity_gate": true
+  },
+  "notes": [
+    "Summary and execution log target/draft/client JSON exactly agree.",
+    "Source certification and fingerprint are outside measured server startup but included in experiment wall time; repeat-start certificate reuse not yet implemented.",
+    "Native iterator elapsed includes consumer work and waiting; not pure I/O. Native unselected and MTP weights still load normally.",
+    "Layer 0–12 vs 13–39 show large read-time transition, consistent with changing page-cache residency but not proof. Physical disk bytes not measured.",
+    "One smoke start, no quality or sustained throughput equivalence. No production changes."
+  ]
+}

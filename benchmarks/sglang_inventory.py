@@ -147,6 +147,8 @@ def prepare(image, directory, *, rebind=False, fast=False):
         rel = "model_loader/weight_utils.py"
         path = directory / "weight_utils.py"
         original_hash = digest(path.read_bytes())
+        if original_hash != "45bf79e0c31c92439815b29c1f4bb568b4084390624619b8ecbf43cc0d146067":
+            raise RuntimeError("weight_utils source hash mismatch")
         patched = patch_weight_utils(originals[rel])
         path.write_text(patched, encoding="utf-8")
         path.chmod(0o644)
@@ -184,7 +186,11 @@ def main():
     modes.add_argument("--wide-capture", action="store_true", help="006c-wide: capture 40 MoE / 30 GDN layers")
     modes.add_argument("--wide-rebind", type=pathlib.Path, help="006c-wide: completed wide capture report")
     p.add_argument("--wide-fast", action="store_true", help="006c: certified selective and pipelined wide restore")
+    p.add_argument("--selective-reader", choices=("mmap","readinto"), default="mmap",
+                   help="wide-fast mixed-shard reader; readinto verifies retained native-source digests")
     args = p.parse_args()
+    if args.selective_reader != "mmap" and not args.wide_fast:
+        p.error("--selective-reader readinto requires --wide-fast")
     if args.wide_fast and args.wide_rebind is None:
         p.error("--wide-fast requires --wide-rebind")
     fast = args.wide_fast
@@ -192,7 +198,7 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = "006c-wide-fast" if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -251,6 +257,8 @@ def main():
                                  "--mount", f"type=bind,src={prior / 'wide-image'},dst=/kilovolt-wide,readonly"]
                 status["wide_index_sha256"] = index_digest
                 if fast:
+                    status["selective_reader"]=args.selective_reader
+                    image_mounts += ["--env","KILOVOLT_SELECTIVE_READER="+args.selective_reader]
                     from benchmarks.sglang_wide_fast import INDEX_SHA256, checkpoint_fingerprint
                     if index_digest != INDEX_SHA256:
                         raise RuntimeError("fast experiment requires the exact verified 006c-wide image")
@@ -323,6 +331,7 @@ def main():
                         "run", "--rm", "--name", audit_name, "--pull=never", "--network", "none",
                         "--env", "CUDA_VISIBLE_DEVICES=", "--env", "NVIDIA_VISIBLE_DEVICES=void",
                         "--entrypoint", "python3", *image_mounts,
+                        "--mount", f"type=bind,src={out},dst=/kilovolt-report",
                         "--mount", f"type=bind,src={weights},dst=/weights,readonly",
                         "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
                         IMAGE, "-u", "/kilovolt-probe/inventory.py", "audit", timeout=args.timeout)
@@ -334,6 +343,14 @@ def main():
                     if audit["status"] != "certified" or audit["verified_bytes"] != TOTAL_BYTES or audit["index_sha256"] != index_digest:
                         raise RuntimeError("source certification incomplete")
                     status["source_certification"] = audit
+                    if args.selective_reader=="readinto":
+                        from benchmarks.sglang_wide_fast import canonical_digest
+                        stats=audit["retained_certification"]
+                        cert=json.loads((out/"retained-certification.json").read_text())
+                        if (stats["status"]!="certified" or stats["sha256"]!=canonical_digest(cert)
+                            or stats["keys"]!=2590 or stats["shards"]!=23):
+                            raise RuntimeError("retained native-source certification mismatch")
+                        image_mounts += ["--env","KILOVOLT_RETAINED_CERT_SHA256="+stats["sha256"]]
                     print("KILOVOLT_FAST_SOURCE_CERTIFIED", audit["verified_bytes"], audit["audit_seconds"], flush=True)
                 except Exception as exc:
                     if not (out / "audit.log").exists():
@@ -441,6 +458,14 @@ def main():
                 finally:
                     docker("rm", "-f", name, check=False)
             if fast:
+                selective=status["target"]["selective"]
+                if (selective["reader"]!=args.selective_reader or
+                    len(selective["shard_materialization"])!=33):
+                    raise RuntimeError("incomplete selective-reader profile")
+                if args.selective_reader=="readinto":
+                    retained=status["source_certification"]["retained_certification"]
+                    if selective["direct_bytes_read"]!=retained["bytes"]:
+                        raise RuntimeError("direct retained payload count mismatch")
                 if file_signatures(checkpoint_files) != checkpoint_before:
                     raise RuntimeError("checkpoint changed during serving experiment")
                 status["checkpoint_stat_guard_passed"] = True

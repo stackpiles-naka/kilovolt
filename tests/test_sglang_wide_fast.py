@@ -74,3 +74,42 @@ class PipelineDestinationTests(unittest.TestCase):
             bad={**manifest,"blocks":[{**block,"sha256":"0"*64}]}
             with self.assertRaisesRegex(ValueError,"checksum"):
                 load_blocks(td,bad,"cpu",1024,Stages(),destination_blocks=[dest])
+
+
+@unittest.skipIf(torch is None,"PyTorch unavailable")
+class DirectReaderTests(unittest.TestCase):
+    def test_exact_source_bytes_and_zero_extent(self):
+        from benchmarks.sglang_wide_fast import (
+            readinto_shard, tensor_digest, certify_retained, header_extents,
+        )
+        from safetensors.torch import save_file
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"mixed.safetensors"
+            original={"omitted":torch.arange(9,dtype=torch.float32),
+                      "retained":torch.tensor([1.0,-0.0,3.0],dtype=torch.bfloat16),
+                      "scalar":torch.tensor(7,dtype=torch.int64),
+                      "empty":torch.empty((0,3),dtype=torch.float32)}
+            save_file(original,str(path))
+            names=set(original)-{"omitted"}
+            f=SelectiveShardFilter([path],{"omitted"},36,Path(td))
+            cert,stats=certify_retained([path],f.plan)
+            self.assertEqual(stats["keys"],len(names))
+            retained=cert["shards"][path.name]
+            result,metrics=readinto_shard(path,names,retained)
+            self.assertEqual(set(result),names)
+            self.assertEqual(metrics["payload_bytes_read"],14)
+            for name in names:
+                self.assertEqual(result[name].dtype,original[name].dtype)
+                self.assertEqual(result[name].shape,original[name].shape)
+                self.assertEqual(tensor_digest(result[name]),tensor_digest(original[name]))
+            retained["retained"]["sha256"]="0"*64
+            with self.assertRaisesRegex(ValueError,"checksum"):
+                readinto_shard(path,names,retained)
+
+    def test_overlap_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            path=Path(td)/"bad.safetensors"
+            write_fake(path,{"a":{"data_offsets":[0,4]},
+                             "b":{"data_offsets":[2,6]}})
+            with self.assertRaisesRegex(ValueError,"overlapping"):
+                header_extents(path)

@@ -11,6 +11,7 @@
 - [Experiment 006b sample: verified native storage restore](006b-sample-r2-dgx-spark.md) · [curated JSON](006b-sample-r2-dgx-spark.json)
 - [Experiment 006c: first SGLang native binding pilot](006c-pilot-dgx-spark.md) · [curated JSON](006c-pilot-dgx-spark.json)
 - [Experiment 006c: 33.74 GB wide restoration](006c-wide-dgx-spark.md) · [curated JSON](006c-wide-dgx-spark.json)
+- [Experiment 006c: wide fast restoration](006c-wide-fast-dgx-spark.md) · [curated JSON](006c-wide-fast-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 
