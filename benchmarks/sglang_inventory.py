@@ -199,7 +199,14 @@ def main():
                    help="wide-fast mixed-shard reader; readinto verifies retained native-source digests")
     p.add_argument("--ple-direct",action="store_true",
                    help="006d: certified PLE logical image into native pinned storage")
+    p.add_argument("--certification-cache",type=pathlib.Path,
+                   help="006g: private, explicitly trusted local source certificate")
+    p.add_argument("--require-certification-cache-hit",action="store_true")
     args = p.parse_args()
+    if args.certification_cache is not None and not args.draft_role_selective:
+        p.error("--certification-cache requires --draft-role-selective")
+    if args.require_certification_cache_hit and args.certification_cache is None:
+        p.error("--require-certification-cache-hit requires --certification-cache")
     if args.draft_role_selective and args.mtp_rebind is None:
         p.error("--draft-role-selective requires --mtp-rebind")
     if args.mtp_rebind is not None and not args.ple_direct:
@@ -215,7 +222,7 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = "006g-cert-reuse" if args.certification_cache is not None else "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -247,6 +254,28 @@ def main():
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
+        cached=cache_identity=None
+        if args.certification_cache is not None:
+            from benchmarks import sglang_certification_cache as cert_cache
+            cache_started=time.monotonic()
+            cache_identity=cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
+                                               IMAGE,[*cmd,"--random-seed","42",
+                                                      "--model-loader-extra-config",EXTRA,
+                                                      "--weight-loader-disable-mmap"])
+            cached=cert_cache.read(args.certification_cache,cache_identity)
+            if args.require_certification_cache_hit and cached is None:
+                raise RuntimeError("expected certification cache hit")
+            status["certification_cache"]={
+                "mode":"hit" if cached is not None else "miss",
+                "identity_sha256":cert_cache.canonical(cache_identity),
+                "scope":"trusted local files; stat guards plus unchanged restore/live-byte checks",
+                "lookup_seconds":time.monotonic()-cache_started}
+            if cached is not None:
+                status["certification_cache"]["original_seconds"]={
+                    "fingerprint":cached["fingerprint"]["fingerprint_seconds"],
+                    "wide_audit":cached["audit"]["audit_seconds"],
+                    "ple_audit":cached["audit"]["ple_certification"]["seconds"]}
+            print("KILOVOLT_CERTIFICATION_CACHE",json.dumps(status["certification_cache"]),flush=True)
         checkpoint_files = checkpoint_before = None
         mtp_manifest_sha=None
         if args.mtp_capture:
@@ -291,8 +320,14 @@ def main():
                     from benchmarks.sglang_wide_fast import INDEX_SHA256, checkpoint_fingerprint
                     if index_digest != INDEX_SHA256:
                         raise RuntimeError("fast experiment requires the exact verified 006c-wide image")
-                    print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT_BEGIN", flush=True)
-                    checkpoint_files, checkpoint_before, fingerprint = checkpoint_fingerprint(weights)
+                    if cached is None:
+                        print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT_BEGIN", flush=True)
+                        checkpoint_files, checkpoint_before, fingerprint = checkpoint_fingerprint(weights)
+                    else:
+                        from benchmarks.sglang_wide_fast import file_signatures
+                        checkpoint_files=[weights/"config.json",*shards]
+                        checkpoint_before=file_signatures(checkpoint_files)
+                        fingerprint,_,_=cert_cache.reused_proof(cached)
                     status["checkpoint_preflight"] = fingerprint
                     print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT", json.dumps(fingerprint), flush=True)
         if args.mtp_rebind is not None:
@@ -390,19 +425,24 @@ def main():
                 audit_name = name + "-audit"
                 print("KILOVOLT_FAST_SOURCE_CERTIFICATION_BEGIN", flush=True)
                 try:
-                    audit_log = docker(
-                        "run", "--rm", "--name", audit_name, "--pull=never", "--network", "none",
-                        "--env", "CUDA_VISIBLE_DEVICES=", "--env", "NVIDIA_VISIBLE_DEVICES=void",
-                        "--entrypoint", "python3", *image_mounts,
-                        "--mount", f"type=bind,src={out},dst=/kilovolt-report",
-                        "--mount", f"type=bind,src={weights},dst=/weights,readonly",
-                        "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
-                        IMAGE, "-u", "/kilovolt-probe/inventory.py", "audit", timeout=args.timeout)
-                    (out / "audit.log").write_text(audit_log + "\n")
-                    lines = [x for x in audit_log.splitlines() if x.startswith("KILOVOLT_FAST_AUDIT ")]
-                    if len(lines) != 1:
-                        raise RuntimeError("missing source certification result")
-                    audit = json.loads(lines[0].split(" ", 1)[1])
+                    if cached is None:
+                        audit_log = docker(
+                            "run", "--rm", "--name", audit_name, "--pull=never", "--network", "none",
+                            "--env", "CUDA_VISIBLE_DEVICES=", "--env", "NVIDIA_VISIBLE_DEVICES=void",
+                            "--entrypoint", "python3", *image_mounts,
+                            "--mount", f"type=bind,src={out},dst=/kilovolt-report",
+                            "--mount", f"type=bind,src={weights},dst=/weights,readonly",
+                            "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
+                            IMAGE, "-u", "/kilovolt-probe/inventory.py", "audit", timeout=args.timeout)
+                        (out / "audit.log").write_text(audit_log + "\n")
+                        lines = [x for x in audit_log.splitlines() if x.startswith("KILOVOLT_FAST_AUDIT ")]
+                        if len(lines) != 1:
+                            raise RuntimeError("missing source certification result")
+                        audit = json.loads(lines[0].split(" ", 1)[1])
+                    else:
+                        _,audit,ple_certificate=cert_cache.reused_proof(cached)
+                        (out/"ple-certification.json").write_text(json.dumps(ple_certificate,indent=2)+"\n")
+                        (out/"audit.log").write_text("KILOVOLT_FAST_AUDIT_REUSED "+json.dumps(audit)+"\n")
                     if audit["status"] != "certified" or audit["verified_bytes"] != TOTAL_BYTES or audit["index_sha256"] != index_digest:
                         raise RuntimeError("source certification incomplete")
                     status["source_certification"] = audit
@@ -422,17 +462,24 @@ def main():
                             or stats["source_keys"]!=len(cert["entries"]) or stats["source_bytes"]!=cert["source_bytes"]):
                             raise RuntimeError("PLE source certification mismatch")
                         image_mounts += ["--env","KILOVOLT_PLE_CERT_SHA256="+stats["sha256"]]
-                    print("KILOVOLT_FAST_SOURCE_CERTIFIED", audit["verified_bytes"], audit["audit_seconds"], flush=True)
+                    print("KILOVOLT_FAST_SOURCE_CERTIFIED" if cached is None else "KILOVOLT_FAST_SOURCE_CERT_REUSED",
+                          audit["verified_bytes"], audit["audit_seconds"], flush=True)
                 except Exception as exc:
                     if not (out / "audit.log").exists():
                         (out / "audit.log").write_text(type(exc).__name__ + ": " + str(exc) + "\n")
                     raise
                 finally:
-                    docker("rm", "-f", audit_name, check=False)
+                    if cached is None:
+                        docker("rm", "-f", audit_name, check=False)
                 if file_signatures(checkpoint_files) != checkpoint_before:
                     raise RuntimeError("checkpoint changed during certification")
                 if available_gib() < 105:
                     raise RuntimeError("insufficient host memory after certification")
+                if cache_identity is not None:
+                    if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
+                                           IMAGE,cache_identity["command"])!=cache_identity:
+                        raise RuntimeError("certified inputs changed before serving")
+                    status["certification_cache"]["preflight_wall_seconds"]=time.monotonic()-cache_started
             t = time.monotonic()
             cid = docker(
                 "create", "--name", name, "--pull=never", "--gpus", "all",
@@ -585,6 +632,20 @@ def main():
                     or not d["native_storage_identity_preserved"]
                     or d["omission"]!=expected_omission):
                     raise RuntimeError("incomplete MTP native restore")
+            if cache_identity is not None:
+                if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
+                                       IMAGE,cache_identity["command"])!=cache_identity:
+                    raise RuntimeError("certified inputs changed during serving")
+                if not status["client"]["kv_capacity_gate"]:
+                    raise RuntimeError("certification-cache experiment failed full KV capacity gate")
+                status["certification_cache"]["input_stat_guard_passed"]=True
+                if cached is None:
+                    cert_cache.write(args.certification_cache,cache_identity,
+                                     status["checkpoint_preflight"],status["source_certification"],
+                                     json.loads((out/"ple-certification.json").read_text()))
+                    status["certification_cache"]["published"]=True
+                else:
+                    status["certification_cache"]["published"]=False
             status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
                           experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
@@ -595,7 +656,7 @@ def main():
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006F_DRAFT_SELECTIVE_COMPLETED" if args.draft_role_selective else "EXPERIMENT_006E_MTP_CAPTURE_COMPLETED" if args.mtp_capture else "EXPERIMENT_006E_MTP_REBIND_COMPLETED" if args.mtp_rebind is not None else "EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006G_CERT_REUSE_COMPLETED" if args.certification_cache is not None else "EXPERIMENT_006F_DRAFT_SELECTIVE_COMPLETED" if args.draft_role_selective else "EXPERIMENT_006E_MTP_CAPTURE_COMPLETED" if args.mtp_capture else "EXPERIMENT_006E_MTP_REBIND_COMPLETED" if args.mtp_rebind is not None else "EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":

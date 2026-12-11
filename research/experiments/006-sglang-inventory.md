@@ -67,3 +67,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006f draft role selection
 
 Reuse completed 006c wide capture and 006e MTP capture; add `--draft-role-selective` to the 006e rebind command. See [006e result and 006f protocol](../results/006e-mtp-dgx-spark.md). The new filter omits only keys ignored by the pinned native draft loader plus the certified expert image subset. Actual mapper and native input stream gates must pass. GPU test pending. Native embedding remains loaded; no later alias assumption.
+
+## 006g source certificate reuse
+
+Run the 006f command with `--certification-cache <new-private-directory>/certificate.json` and then repeat in a fresh output directory with `--require-certification-cache-hit`. The seed uses complete existing preflight, publishes only after successful full-capacity smoke, and the hit still performs all selected-byte and live verification. Trusted local file identity (not adversarial integrity); changed inputs require a new full certification. See [006f results and 006g protocol](../results/006f-draft-selective-dgx-spark.md).

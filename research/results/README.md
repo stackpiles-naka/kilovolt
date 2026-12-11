@@ -15,6 +15,7 @@
 - [Experiment 006c: readinto negative result](006c-wide-fast-readinto-dgx-spark.md) · [curated JSON](006c-wide-fast-readinto-dgx-spark.json)
 - [Experiment 006d: verified full pinned PLE restoration](006d-ple-direct-dgx-spark.md) · [curated JSON](006d-ple-direct-dgx-spark.json)
 - [Experiment 006e: native MTP expert restoration](006e-mtp-dgx-spark.md) · [curated JSON](006e-mtp-dgx-spark.json)
+- [Experiment 006f: exact draft role selection](006f-draft-selective-dgx-spark.md) · [curated JSON](006f-draft-selective-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 
