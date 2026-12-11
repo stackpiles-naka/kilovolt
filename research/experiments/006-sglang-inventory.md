@@ -1,0 +1,31 @@
+# Experiment 006 — SGLang post-load memory image
+
+2026-12-11. Starting point: [005g optimized conventional loader](../results/005g-dgx-spark.md), 48.77 s combined target/draft median, 176.78 s readiness median. This is a stronger baseline than default mmap. Production smoke startup is separately recorded [here](../results/005g-production.md).
+
+## 006a: inventory before capture
+
+One isolated fresh-container H4R start on the exact previously measured DGX Spark image and checkpoint structure. Insert a metadata-only hook at return from ModelRunner.load_model after allocator reclamation for both target and MTP draft. Record registered parameters, buffers (including nonpersistent), direct Tensor attributes, bounded built-in containers and direct quant-method attributes, tensor subclass/dtype/shape/stride/offset, CPU pin status, unique storage bytes, per-role object/storage alias groups, module aliases, observed contiguous coverage, opaque object diagnostics and source excerpts. Do not copy, hash or serialize the actual weights in this step. Storage IDs are local to a role; later sharing or rebinding, nested opaque objects, uninitialized bytes, noncontiguous storage, packed dtypes and custom tensor classes require explicit analysis. A contiguous coverage count is not an initialization or completeness proof.
+
+The existing v0 format is insufficient for FP8 and arbitrary SGLang-specific state. Do not simply add new dtypes and declare restoration safe. The probe deliberately does not infer missing initialization contracts. The original model loader remains active, and downstream initialization is not skipped inside the hook. The supervisor stops only its own container after both reports; this is not an inference-readiness measurement. Logs and source excerpts stay local, under a private output directory; publish only sanitized summaries. Full input checkpoint content identity is not rehashed in this step; size/count/config SHA256 are checked and logged.
+
+## Follow-on experiments
+
+- 006b: identify exact initialization vs checkpoint conversion boundary, immutable regions, FP8 scales and packed MoE layouts, PLE CPU/pinned memory and target/draft sharing; define a versioned engine-specific manifest and bounded exact-byte hashing, excluding uninitialized data and opaque runtime handles.
+- 006c: capture target native storage and restore in a new process using a compatible skeleton and explicit adapter. Compare storage/dtype/alias/stride and bytes after rebinding. Normal loading is the fallback.
+- 006d: extend to draft and CPU/pinned state; explicitly verify cross-role aliases at their final sharing boundary. Do not persist raw pointers, GPU contexts, or KV cache.
+- 006e: repeated fresh starts vs H4R (and default baseline where useful), controlled warm/unknown cache regimes, capture cost and image size, load/ready/TTFT, full byte and layout checks, meaningful quality tests and sustained throughput, 11-way concurrency and 5,799,936 KV capacity. Never trade precision or serving limits for startup speed without explicit separate experimental labeling.
+
+Exploratory combined weight restore target <=15 s, stretch <=5 s in a suitably resident/warm regime; not a guarantee. Compare total actual ready time and include integrity validation in restore timings. H4R's prior capacity variability and non-deterministic inference are unresolved. No complete SGLang adapter or GPU validation yet.
+
+## Run 006a
+
+On the DGX Spark host, from repository root (stop the usual model normally first; the script refuses to stop production workloads):
+
+```sh
+python3 -m benchmarks.sglang_inventory \
+  --reference-container light-qwen4-abl1d \
+  --weights "$HOME/project-light-llm/models/qwen4-35b-a3b-fp8/local-ja-r2-fp8" \
+  --output-dir local-results/006a-new
+```
+
+The local directory must be new. The host runner needs Docker and Python 3; the pinned container provides PyTorch and SGLang. Production configuration is not changed. This diagnostic intentionally does not pre-read all shards or benchmark loading speed. CPU tests exercise metadata aliases and patch anchors; the first GPU run is required to verify the real hook and model structures.

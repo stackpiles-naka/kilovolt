@@ -4,6 +4,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 2026-12-11 update: [Experiment 005g](research/results/005g-dgx-spark.md) established a faster conventional SGLang baseline candidate on DGX Spark. Median target / combined weight loading speedups 7.07x / 5.14x; readiness 50.18% shorter. Strict serving-capacity and throughput/quality gates remain open. Use this comparison for upcoming engine-specific memory-image experiments; do not count it as completed Phase 5 or Phase 7 restoration work.
 
+2026-12-11 follow-up: [production H4R startup](research/results/005g-production.md) succeeded with full reported KV capacity in one run; public announcement recorded. [Experiment 006](research/experiments/006-sglang-inventory.md) begins engine-specific storage inventory, not a restore implementation yet.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |

@@ -1,0 +1,264 @@
+"""Experiment 006a: inspect post-load SGLang storage in an isolated Spark container.
+
+Run on the DGX Spark host, not in the production server. No weight payload,
+global cache eviction, model file changes or production service changes.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import hashlib
+import json
+import pathlib
+import re
+import subprocess
+import tempfile
+import time
+import uuid
+
+IMAGE = "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec"
+ROOT = "/sgl-workspace/sglang/python/sglang/srt"
+SOURCES = {
+    "model_loader/loader.py": "9bc3f333eac50f0baf7b34089e3e9b7d0a0b37da728293258b44391fe6e2a593",
+    "model_executor/model_runner.py": "80b0d11deb77e3ae2d141f9e578e67d857392faa6cb1550261e2a863924ba013",
+}
+EXTRA = '{"enable_multithread_load":true,"num_threads":4,"max_inflight_bytes":4294967296}'
+
+
+def docker(*args, check=True, timeout=120):
+    p = subprocess.run(["docker", *args], stdout=subprocess.PIPE,
+                       stderr=subprocess.STDOUT, text=True, errors="replace",
+                       timeout=timeout)
+    if check and p.returncode:
+        raise RuntimeError(p.stdout)
+    return p.stdout.strip()
+
+
+def available_gib():
+    for line in pathlib.Path("/proc/meminfo").read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) / 1048576
+    raise RuntimeError("MemAvailable unavailable")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def patch_loader(source):
+    pattern = r"(?m)^([ \t]+)weight_loader_disable_mmap = get_model\(\)\.weight_loader_disable_mmap$"
+
+    def replace(m):
+        return "\n".join(m.group(1) + line for line in [
+            "_role = _KILOVOLT_DRAFT_LOAD.get()",
+            'assert _role is not None, "unknown loader role"',
+            "weight_loader_disable_mmap = get_model().weight_loader_disable_mmap and not _role",
+            'logger.info("KILOVOLT_LOAD_PATH draft=%s disable_mmap=%s", _role, weight_loader_disable_mmap)',
+        ])
+
+    source, n = re.subn(pattern, replace, source)
+    if n != 1:
+        raise ValueError("unexpected loader policy anchor")
+    return source + """
+
+from contextvars import ContextVar as _KVContextVar
+_KILOVOLT_DRAFT_LOAD = _KVContextVar("kilovolt_draft", default=None)
+"""
+
+
+def patch_runner(source):
+    tree = ast.parse(source)
+    cls, = [n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "ModelRunner"]
+    method, = [n for n in cls.body if isinstance(n, ast.FunctionDef) and n.name == "load_model"]
+    helper = """
+def _kilovolt_inventory_scope(fn):
+    from functools import wraps
+
+    @wraps(fn)
+    def wrapped(self, *args, **kwargs):
+        import ctypes
+        import gc
+        import runpy
+        import torch
+        from importlib import import_module
+
+        var = import_module("sglang.srt.model_loader.loader")._KILOVOLT_DRAFT_LOAD
+        draft = bool(self.is_draft_worker)
+        token = var.set(draft)
+        try:
+            result = fn(self, *args, **kwargs)
+            torch.cuda.synchronize()
+            gc.collect()
+            trim = ctypes.CDLL(None).malloc_trim
+            trim.argtypes = [ctypes.c_size_t]
+            trim.restype = ctypes.c_int
+            trim(0)
+            torch.cuda.empty_cache()
+            capture = runpy.run_path("/kilovolt-probe/inventory.py")["capture"]
+            capture(self, "draft" if draft else "target", "/kilovolt-report")
+            return result
+        finally:
+            var.reset(token)
+    return wrapped
+
+
+"""
+    lines = source.splitlines(keepends=True)
+    lines.insert(method.lineno - 1, "    @_kilovolt_inventory_scope\n")
+    start = min([cls.lineno] + [n.lineno for n in cls.decorator_list])
+    lines.insert(start - 1, helper)
+    return "".join(lines)
+
+
+def prepare(image, directory):
+    cid = docker("create", "--pull=never", "--network", "none",
+                 "--entrypoint", "python3", image, "-c", "pass")
+    originals = {}
+    try:
+        for rel, expected in SOURCES.items():
+            dest = directory / pathlib.Path(rel).name
+            docker("cp", f"{cid}:{ROOT}/{rel}", str(dest))
+            payload = dest.read_bytes()
+            if digest(payload) != expected:
+                raise RuntimeError("source hash mismatch: " + rel)
+            originals[rel] = payload.decode("utf-8")
+    finally:
+        docker("rm", "-f", cid)
+    mounts, hashes = [], {}
+    for rel, patch in zip(SOURCES, (patch_loader, patch_runner)):
+        path = directory / pathlib.Path(rel).name
+        source = patch(originals[rel])
+        compile(source, str(path), "exec")
+        path.write_text(source, encoding="utf-8")
+        path.chmod(0o644)
+        hashes[rel] = digest(path.read_bytes())
+        mounts += ["--mount", f"type=bind,src={path},dst={ROOT}/{rel},readonly"]
+    # Exact source locations and bounded excerpts for the next adapter step.
+    notes = {}
+    wanted = {"load_model", "_get_weights_iterator", "_initialize_model",
+              "get_model", "process_weights_after_loading"}
+    for rel, source in originals.items():
+        lines = source.splitlines(keepends=True)
+        snippets = []
+        for node in ast.walk(ast.parse(source)):
+            if isinstance(node, ast.FunctionDef) and node.name in wanted:
+                stop = min(node.end_lineno, node.lineno + 399)
+                snippets.append({"name": node.name, "start_line": node.lineno,
+                                 "end_line": node.end_lineno,
+                                 "truncated": stop < node.end_lineno,
+                                 "source": "".join(lines[node.lineno-1:stop])})
+        notes[rel] = snippets
+    return mounts, hashes, notes
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--reference-container", required=True)
+    p.add_argument("--weights", type=pathlib.Path, required=True)
+    p.add_argument("--output-dir", type=pathlib.Path, required=True)
+    p.add_argument("--timeout", type=int, default=1200)
+    args = p.parse_args()
+    out = args.output_dir.resolve()
+    out.mkdir(mode=0o700, parents=True, exist_ok=False)
+    status = {"experiment": "006a", "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
+    cid = None
+    try:
+        active = docker("ps", "--format", "{{.Names}}").splitlines()
+        if any(n == "light-qwen4-35b-fp8" or n.startswith("kilovolt-00") for n in active):
+            raise RuntimeError("Qwen4 or KILOVOLT experiment already running; stop it normally before running this probe")
+        if available_gib() < 105:
+            raise RuntimeError("need >=105 GiB MemAvailable; no workloads were stopped")
+        ref = json.loads(docker("inspect", args.reference_container))[0]
+        if ref["Image"] != IMAGE:
+            raise RuntimeError("reference image mismatch")
+        cmd = ref["Config"]["Cmd"]
+        expected = {"--model-path": "/weights", "--context-length": "524288",
+                    "--max-running-requests": "11", "--max-total-tokens": "5799936",
+                    "--speculative-algorithm": "NEXTN", "--tp": "1",
+                    "--mem-fraction-static": "0.875", "--port": "18977"}
+        for key, val in expected.items():
+            if cmd.count(key) != 1 or cmd[cmd.index(key)+1] != val:
+                raise RuntimeError("reference command mismatch: " + key)
+        for key in ("--weight-loader-disable-mmap", "--model-loader-extra-config", "--random-seed"):
+            if key in cmd:
+                raise RuntimeError("conflicting reference argument: " + key)
+        weights = args.weights.resolve(strict=True)
+        shards = sorted(weights.glob("*.safetensors"))
+        if len(shards) != 33 or sum(x.stat().st_size for x in shards) != 60165780266 or not (weights / "config.json").is_file():
+            raise RuntimeError("checkpoint structure mismatch")
+        status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
+                      shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
+        with tempfile.TemporaryDirectory(prefix="kilovolt-006a-") as tmp:
+            tmp = pathlib.Path(tmp)
+            mounts, hashes, notes = prepare(IMAGE, tmp)
+            status["patched_source_sha256"] = hashes
+            status["engine_source_notes"] = notes
+            probe_dir = tmp / "probe"
+            probe_dir.mkdir()
+            probe = pathlib.Path(__file__).with_name("sglang_inventory_probe.py")
+            (probe_dir / "inventory.py").write_bytes(probe.read_bytes())
+            status["probe_sha256"] = digest(probe.read_bytes())
+            cache = tmp / "cache"
+            cache.mkdir(mode=0o777)
+            cache.chmod(0o777)
+            name = "kilovolt-006a-" + uuid.uuid4().hex[:10]
+            # Output must be writable by the image's configured user. For the
+            # pinned image, inspect User rather than change permissions broadly.
+            user = docker("image", "inspect", "--format", "{{.Config.User}}", IMAGE)
+            if user not in ("", "root", "0", "0:0"):
+                raise RuntimeError("non-root image user: output mount needs explicit ownership setup")
+            t = time.monotonic()
+            cid = docker(
+                "create", "--name", name, "--pull=never", "--gpus", "all",
+                "--network", "none", "--shm-size", "1g", *mounts,
+                "--mount", f"type=bind,src={weights},dst=/weights,readonly",
+                "--mount", f"type=bind,src={cache},dst=/cache",
+                "--mount", f"type=bind,src={probe_dir},dst=/kilovolt-probe,readonly",
+                "--mount", f"type=bind,src={out},dst=/kilovolt-report",
+                IMAGE, *cmd, "--random-seed", "42",
+                "--model-loader-extra-config", EXTRA, "--weight-loader-disable-mmap",
+            )
+            try:
+                docker("start", cid)
+                last = -30
+                while True:
+                    elapsed = time.monotonic() - t
+                    if all((out / (r + ".json")).is_file() for r in ("target", "draft")):
+                        break
+                    if available_gib() < 3:
+                        raise RuntimeError("low available host memory")
+                    if elapsed > args.timeout:
+                        raise RuntimeError("inventory timeout")
+                    if docker("inspect", "--format", "{{.State.Running}}", cid) != "true":
+                        raise RuntimeError("container exited before both inventories")
+                    if elapsed - last >= 30:
+                        print("006a", round(elapsed, 1), "s; available GiB", round(available_gib(), 2), flush=True)
+                        last = elapsed
+                    time.sleep(1)
+                for role in ("target", "draft"):
+                    item = json.loads((out / (role + ".json")).read_text())
+                    if item["role"] != role or item["schema"] != "kilovolt-sglang-inventory-0":
+                        raise RuntimeError("invalid inventory role/schema")
+                    status[role] = item["summary"]
+                    print(role, json.dumps(item["summary"]), flush=True)
+                status.update(status="completed", wall_seconds=time.monotonic()-t)
+            finally:
+                # Stop only our own container. Capture is intentionally not a
+                # ready-server test; downstream initialization may have begun.
+                try:
+                    docker("stop", "-t", "2", cid, check=False, timeout=30)
+                    logs = docker("logs", "--timestamps", cid, check=False, timeout=120)
+                    (out / "server.log").write_text(logs + "\n", encoding="utf-8")
+                finally:
+                    docker("rm", "-f", cid)
+                    cid = None
+    except Exception as exc:
+        status["error"] = type(exc).__name__ + ": " + str(exc)
+        raise
+    finally:
+        (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
+    print("EXPERIMENT_006A_COMPLETED", flush=True)
+
+
+if __name__ == "__main__":
+    main()

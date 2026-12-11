@@ -89,3 +89,7 @@ Five rotated rounds compare conventional Transformers, v3 (with the new skeleton
 Skeleton profiling separates configuration, lazy class import, meta-model construction and slot validation, within the timed load stage. Allocator profiles record aggregate current/small/large pool allocated/reserved/active/inactive-split bytes and segment counts. Hash-worker active/wait time sums may overlap and are not critical-path time. Endpoint GPU telemetry is not a sustained workload profile. No allocator repacking, skeleton bypass, serving-capacity or cold-storage claim in this experiment. CPU CI exercises round-trip, corruption and reader-failure cancellation, not actual CUDA DMA ordering.
 
 [Experiment 004 design](../research/experiments/004-verified-stage-pipeline.md).
+
+## Experiment 006a — SGLang metadata inventory (DGX Spark)
+
+See [Experiment 006 plan and host command](../research/experiments/006-sglang-inventory.md). Uses a pinned image, temporary overlays and a fresh container; no weight payload is saved. Stop the normal Qwen4 model through its normal control path before running. The output directory must be new; raw local reports are not publication artifacts.

@@ -6,6 +6,7 @@
 - [Experiment 002: RTX 3080 Ti reference restoration](002-rtx3080ti.md) · [curated JSON measurements](002-rtx3080ti.json)
 - [Experiment 003: RTX 3080 Ti pipeline ablation](003-rtx3080ti.md) · [curated JSON measurements](003-rtx3080ti.json)
 - [Experiment 005g: DGX Spark optimized SGLang baseline](005g-dgx-spark.md) · [curated JSON measurements](005g-dgx-spark.json)
+- [Experiment 005g: production startup follow-up](005g-production.md)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 
