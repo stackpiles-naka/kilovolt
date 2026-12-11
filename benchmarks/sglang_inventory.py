@@ -188,7 +188,11 @@ def main():
     p.add_argument("--wide-fast", action="store_true", help="006c: certified selective and pipelined wide restore")
     p.add_argument("--selective-reader", choices=("mmap","readinto"), default="mmap",
                    help="wide-fast mixed-shard reader; readinto verifies retained native-source digests")
+    p.add_argument("--ple-direct",action="store_true",
+                   help="006d: certified PLE logical image into native pinned storage")
     args = p.parse_args()
+    if args.ple_direct and (not args.wide_fast or args.selective_reader!="mmap"):
+        p.error("--ple-direct requires --wide-fast and --selective-reader mmap")
     if args.selective_reader != "mmap" and not args.wide_fast:
         p.error("--selective-reader readinto requires --wide-fast")
     if args.wide_fast and args.wide_rebind is None:
@@ -198,7 +202,7 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    experiment = "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
     role_schema = "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -258,7 +262,9 @@ def main():
                 status["wide_index_sha256"] = index_digest
                 if fast:
                     status["selective_reader"]=args.selective_reader
-                    image_mounts += ["--env","KILOVOLT_SELECTIVE_READER="+args.selective_reader]
+                    image_mounts += ["--env","KILOVOLT_SELECTIVE_READER="+args.selective_reader,
+                                     "--env","KILOVOLT_PLE_DIRECT="+("1" if args.ple_direct else "0")]
+                    status["ple_direct"]=args.ple_direct
                     from benchmarks.sglang_wide_fast import INDEX_SHA256, checkpoint_fingerprint
                     if index_digest != INDEX_SHA256:
                         raise RuntimeError("fast experiment requires the exact verified 006c-wide image")
@@ -305,6 +311,11 @@ def main():
             if fast:
                 wide_file = pathlib.Path(__file__).with_name("sglang_wide_storage.py")
                 (probe_dir / "wide_storage.py").write_bytes(wide_file.read_bytes())
+                if args.ple_direct:
+                    ple_file=pathlib.Path(__file__).with_name("sglang_ple_direct.py")
+                    payload=ple_file.read_bytes()
+                    (probe_dir/"ple_direct.py").write_bytes(payload)
+                    status["ple_direct_source_sha256"]=digest(payload)
                 package = probe_dir / "kilovolt"
                 package.mkdir()
                 source_package = pathlib.Path(__file__).resolve().parent.parent / "kilovolt"
@@ -351,6 +362,14 @@ def main():
                             or stats["keys"]!=2590 or stats["shards"]!=23):
                             raise RuntimeError("retained native-source certification mismatch")
                         image_mounts += ["--env","KILOVOLT_RETAINED_CERT_SHA256="+stats["sha256"]]
+                    if args.ple_direct:
+                        from benchmarks.sglang_wide_fast import canonical_digest
+                        stats=audit["ple_certification"]
+                        cert=json.loads((out/"ple-certification.json").read_text())
+                        if (stats["status"]!="certified" or stats["sha256"]!=canonical_digest(cert)
+                            or stats["source_keys"]!=len(cert["entries"]) or stats["source_bytes"]!=cert["source_bytes"]):
+                            raise RuntimeError("PLE source certification mismatch")
+                        image_mounts += ["--env","KILOVOLT_PLE_CERT_SHA256="+stats["sha256"]]
                     print("KILOVOLT_FAST_SOURCE_CERTIFIED", audit["verified_bytes"], audit["audit_seconds"], flush=True)
                 except Exception as exc:
                     if not (out / "audit.log").exists():
@@ -466,6 +485,17 @@ def main():
                     retained=status["source_certification"]["retained_certification"]
                     if selective["direct_bytes_read"]!=retained["bytes"]:
                         raise RuntimeError("direct retained payload count mismatch")
+                if args.ple_direct:
+                    ple=status["target"]["ple"]
+                    cert=status["source_certification"]["ple_certification"]
+                    if (ple["status"]!="verified" or not ple["pinned"] or
+                        not ple["native_storage_identity_preserved"] or
+                        ple["logical_bytes_verified"]!=ple["binding"]["logical_bytes"] or
+                        ple["binding"]["source_bytes_read"]!=cert["source_bytes"] or
+                        ple["binding"]["source_keys"]!=cert["source_keys"] or
+                        selective["omitted_keys"]!=61650+cert["source_keys"] or
+                        selective["omitted_checkpoint_bytes"]!=33739902720+cert["source_bytes"]):
+                        raise RuntimeError("PLE restore verification incomplete")
                 if file_signatures(checkpoint_files) != checkpoint_before:
                     raise RuntimeError("checkpoint changed during serving experiment")
                 status["checkpoint_stat_guard_passed"] = True
@@ -479,7 +509,7 @@ def main():
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":

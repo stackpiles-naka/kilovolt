@@ -16,6 +16,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 [006c-wide-fast](research/results/006c-wide-fast-dgx-spark.md): 33.74 GB verified, restore/binding 18.75 s, full reported KV capacity restored in one smoke run. Combined weight timer 86.45 s; native loader remains a major measured stage. Next diagnostic: checked retained-extent reader and per-shard profile.
 
+[006c readinto](research/results/006c-wide-fast-readinto-dgx-spark.md) verified selected bytes but slower startup and 99.75% capacity; do not adopt. Next: 006d logical PLE image into the native pinned allocation, retaining the prior successful selective mmap path.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |

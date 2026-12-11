@@ -1,0 +1,101 @@
+{
+  "experiment": "006c-wide-fast-readinto",
+  "date": "2026-12-11",
+  "code_revision": "640a145b45b87b80da019a101000c7cb1add7f91",
+  "status": "restoration_and_smoke_passed_capacity_gate_failed",
+  "source_sha256": {
+    "summary": "99d16849d6fb6786a8a0086adfad0b080927321585f617ae53db485bb769470b",
+    "execution": "12f804cc74a507b9d973d0a6fdf60e2e4c339fe655746b3ae6564c6bd2a00971"
+  },
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "index_sha256": "581b2f89c4b1d9150e3331db0814257242c8b98817facd8c7f6ef9e7df64344d",
+  "checkpoint_sha256": "25117ac77b3a0acb253d52b23a7c394b9f6af6571580ac41048d8dc3c7c6282c",
+  "verified_bytes": 33739904640,
+  "verified_blocks": 280,
+  "verified_layers": 40,
+  "source_keys": 61650,
+  "restore_bind_s": 31.741667298018,
+  "final_verification_s": 14.2138886799803,
+  "native_iterator_s": 49.28399597899988,
+  "pipeline_sums": {
+    "file_read_s": 30.560191097611096,
+    "hash_workers_active_s": 14.461866014811676,
+    "wall_s": 31.317000449984334,
+    "copy_submit_s": 0.24760257272282615,
+    "copy_wait_s": 0.5661607992369682,
+    "reader_slot_wait_s": 0.06839139538351446,
+    "consumer_ready_wait_s": 30.450659861031454,
+    "hash_worker_max_active_s": 9.840371204831172
+  },
+  "retained": {
+    "certified_keys": 2590,
+    "certified_bytes": 7216232184,
+    "certified_shards": 23,
+    "certification_s": 3.233151476015337,
+    "source_fingerprint_s": 76.38293497695122,
+    "wide_audit_s": 33.94954141101334,
+    "direct_materialization_sum_s": 37.626276712922845,
+    "direct_file_read_sum_s": 31.21808519703336,
+    "direct_hash_sum_s": 2.995865440403577,
+    "direct_allocation_sum_s": 2.6781297466368414,
+    "zero_payload_shards": 11,
+    "native_buffered_shards": 10,
+    "native_buffered_bytes": 19200430082,
+    "native_buffered_materialization_sum_s": 26.384257881960366,
+    "total_materialized_bytes": 26416662266,
+    "shard32": {
+      "retained_bytes": 3360133824,
+      "retained_keys": 396,
+      "materialization_s": 25.396271768026054,
+      "file_read_s": 22.110623623011634,
+      "sha256_s": 1.3549659611890092,
+      "allocation_s": 1.9170148046687245
+    }
+  },
+  "startup": {
+    "load_weight_s": 118.25918029499007,
+    "ready_s": 239.4572521370137,
+    "experiment_wall_s": 375.36990424699616,
+    "kv_allocate_s": 5.184934099030215,
+    "graph_s": [
+      42.76273045002017,
+      2.8335622570011765,
+      0.49225219601066783
+    ]
+  },
+  "memory": {
+    "target": {
+      "allocated": 39140939264,
+      "reserved": 39401291776,
+      "inactive_split": 260352512,
+      "rss_anon_kib": 6501644,
+      "driver_free": 2324619264,
+      "pinned_allocator_allocated_bytes": 150994953
+    },
+    "draft": {
+      "allocated": 42087341568,
+      "reserved": 42240835584,
+      "inactive_split": 153494016,
+      "rss_anon_kib": 6646092,
+      "driver_free": 1863143424,
+      "pinned_allocator_allocated_bytes": 150994953
+    }
+  },
+  "serving": {
+    "requests_completed": 14,
+    "concurrent_requests": 11,
+    "batch_output_tokens": 704,
+    "batch_wall_s": 8.326001073000953,
+    "context_length": 524288,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "max_total_num_tokens": 5785472,
+    "requested_tokens": 5799936,
+    "kv_capacity_gate": false
+  },
+  "notes": [
+    "Both uploaded reports agree on all target/draft/client JSON; source stat guard passed.",
+    "No matched cache or repeat runs; restore path unchanged but read time changed strongly, so causality of slower whole startup unresolved.",
+    "CPU CI 48759270614 failed because new test imported missing safetensors; install dependency in next revision.",
+    "Logical materialization counts are not physical storage I/O counts; worker sums overlap. No quality equivalence claim."
+  ]
+}

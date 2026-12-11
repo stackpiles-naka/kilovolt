@@ -342,19 +342,40 @@ class SelectiveShardFilter:
         print("KILOVOLT_FAST_OMISSION",json.dumps(stats),flush=True)
 
 
+def ple_module():
+    return runpy.run_path(str(PROBE / "ple_direct.py"))
+
+
+def ple_enabled():
+    return os.environ.get("KILOVOLT_PLE_DIRECT","0")=="1"
+
+
+def omission_plan():
+    wide=wide_module()
+    expected=set().union(*(wide["source_names"](i) for i in range(wide["LAYERS"])))
+    require(len(expected)==SOURCE_KEYS,"source plan count")
+    size=SOURCE_BYTES
+    if ple_enabled():
+        names,n=ple_module()["omission_spec"](globals())
+        require(not (expected & names),"PLE source plan overlaps wide plan")
+        expected.update(names)
+        size+=n
+    return expected,size
+
+
 def make_filter(paths):
     wide = wide_module()
     require(len(paths) == 33 and all(Path(p).parent == Path("/weights") for p in paths),
             "unexpected source shard list")
-    expected = set().union(*(wide["source_names"](i) for i in range(wide["LAYERS"])))
-    require(len(expected)==SOURCE_KEYS,"source plan count")
+    expected,size=omission_plan()
     reader=os.environ.get("KILOVOLT_SELECTIVE_READER","mmap")
+    require(not ple_enabled() or reader=="mmap","PLE direct requires proven mmap selective reader")
     certificate=None
     if reader=="readinto":
         certificate=json.loads((REPORT/"retained-certification.json").read_text())
         require(canonical_digest(certificate)==os.environ["KILOVOLT_RETAINED_CERT_SHA256"],
                 "retained certificate digest mismatch")
-    return SelectiveShardFilter(paths, expected, SOURCE_BYTES, reader=reader,
+    return SelectiveShardFilter(paths, expected, size, reader=reader,
                                 certificate=certificate)
 
 
@@ -550,8 +571,16 @@ def prepare_target(model,weights):
              "memory_before":before,"memory_after_bind":after_bind,
              "reclaim":trim,"memory_after_reclaim":snapshot()}
     sample["write_report"](REPORT/"binding.json",binding)
-    # Native _load_file now filters before get_tensor for the exact subset.
-    # It still executes the normal load_weights_only and quantization postprocess.
+    # Native _load_file filters before get_tensor for the exact subset.
+    # PLE is restored into its original native pinned allocation and the
+    # original loader receives its row views for loaded-shard accounting.
+    if ple_enabled():
+        try:
+            return ple_module()["restore"](model,weights,globals())
+        except Exception as exc:
+            sample["write_report"](REPORT/"wide-error.json",
+                {"role":"target","mode":"ple-direct","type":type(exc).__name__,"error":str(exc)})
+            raise
     return weights
 
 
@@ -564,7 +593,8 @@ def verify_live(model,out):
     binding=json.loads((out/"binding.json").read_text())
     omission=json.loads((out/"omission.json").read_text())
     require(binding["status"]=="bound" and binding["index_sha256"]==INDEX_SHA256,"incomplete binding")
-    require(omission=={"omitted_keys":SOURCE_KEYS,"omitted_checkpoint_bytes":SOURCE_BYTES},"incomplete omission")
+    expected_keys,expected_bytes=omission_plan()
+    require(omission=={"omitted_keys":len(expected_keys),"omitted_checkpoint_bytes":expected_bytes},"incomplete omission")
     before=snapshot()
     started=time.perf_counter()
     stage=torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
@@ -584,9 +614,11 @@ def verify_live(model,out):
         del actual,raw
     del stage
     verify_seconds=time.perf_counter()-started
+    ple_result=ple_module()["verify"](model,globals()) if ple_enabled() else None
     after=snapshot()
     trim=reclaim()
     return {"status":"verified","verified_sample_bytes":TOTAL_BYTES,
+            "ple":ple_result,
             "gpu_bytes_bound":TOTAL_BYTES,"verified_layers":40,"linear_layers":30,
             "index_sha256":INDEX_SHA256,"source_checks_preflight":SOURCE_KEYS,
             "binding":binding,"omission":omission,
@@ -677,6 +709,10 @@ def audit():
         sample["write_report"](REPORT/"retained-certification.json",cert)
         result["retained_certification"]=stats
         print("KILOVOLT_RETAINED_CERTIFIED",stats["keys"],stats["bytes"],stats["seconds"],flush=True)
+    if ple_enabled():
+        require(os.environ.get("KILOVOLT_SELECTIVE_READER","mmap")=="mmap","unsupported PLE reader combination")
+        result["ple_certification"]=ple_module()["certify"](globals())
+        print("KILOVOLT_PLE_CERTIFIED",json.dumps(result["ple_certification"]),flush=True)
     print("KILOVOLT_FAST_AUDIT "+json.dumps(result),flush=True)
 
 

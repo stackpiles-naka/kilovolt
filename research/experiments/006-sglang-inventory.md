@@ -55,3 +55,7 @@ Source hashes are verified; the output stays local. This is the first part of 00
 ## 006c-wide-fast result and retained-extent reader
 
 [Results and next protocol](../results/006c-wide-fast-dgx-spark.md). Use the existing exact wide image with `--wide-rebind <capture-directory> --wide-fast --selective-reader readinto`. Additional native-source certification for retained mixed-shard tensors happens before timed startup, and each directly read retained tensor is SHA-256 checked. No new image is needed. Other shards and draft unchanged. The new mode is an experimental opt-in; default mmap selective reader remains available for comparison.
+
+## 006d PLE direct protocol
+
+[Readinto negative result and PLE protocol](../results/006c-wide-fast-readinto-dgx-spark.md). Run the existing isolated host harness with `--wide-rebind <capture-directory> --wide-fast --ple-direct` (selective mmap reader). Existing wide image is reused. The CPU preflight certifies PLE source extents; the native allocation is filled directly and logically verified again after native postprocessing. No new 20 GB payload file. Report exact logical coverage and capacity, not full-model restore or speedup. If validation fails, discard the experimental container and keep the previous successful mode.
