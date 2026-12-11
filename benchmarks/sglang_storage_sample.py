@@ -122,11 +122,46 @@ def flat_bytes(t):
     return t.detach().reshape(-1).view(torch.uint8)
 
 
+def prove_tensor_bytes(dst, src, name, *, reshape=False):
+    """Compare against native destination representation, not numerical tolerance.
+
+    Only the audited GDN A_log BF16 -> FP32 widening is permitted here.
+    Other dtype differences or layout transformations fail closed.
+    """
+    import torch
+
+    if reshape and src.numel() == dst.numel():
+        src = src.reshape(dst.shape)
+    if src.shape != dst.shape:
+        fail(f"source shape mismatch: {name}: checkpoint={tuple(src.shape)} runtime={tuple(dst.shape)}")
+    source_dtype = str(src.dtype)
+    source_bytes = src.numel() * src.element_size()
+    conversion = None
+    if src.dtype != dst.dtype:
+        if (name == "model.layers.0.linear_attn.A_log"
+            and src.dtype == torch.bfloat16 and dst.dtype == torch.float32):
+            # Qwen3_5GatedDeltaNet explicitly allocates A_log in FP32.
+            # Reproduce copy_ widening on the reference only, never modify dst.
+            src = src.to(device="cpu", dtype=torch.float32)
+            conversion = {"name": name, "source_dtype": source_dtype,
+                          "runtime_dtype": str(dst.dtype),
+                          "source_bytes": source_bytes,
+                          "verified_runtime_bytes": dst.numel() * dst.element_size(),
+                          "operation": "bf16_to_fp32"}
+        else:
+            fail(f"source dtype mismatch: {name}: checkpoint={src.dtype} runtime={dst.dtype}")
+    x, y = flat_bytes(dst), flat_bytes(src)
+    for start in range(0, x.numel(), CHUNK):
+        if not torch.equal(x[start:start+CHUNK].cpu(), y[start:start+CHUNK].cpu()):
+            fail(f"source bytes differ: {name}: byte offset={start}, checkpoint={source_dtype}, runtime={dst.dtype}")
+    return source_bytes, x.numel(), conversion
+
+
 def prove_checkpoint(model):
     """Prove selected bytes match the original checkpoint BEFORE saving.
 
-    Use exact shape/dtype and raw equality. For a legitimately transformed
-    layout this can fail; do not infer that such a failure is corruption.
+    Use exact runtime bytes after the one explicitly audited widening.
+    A different native transformation can fail; that is not proof of corruption.
     """
     import torch
     from safetensors import safe_open
@@ -157,7 +192,8 @@ def prove_checkpoint(model):
                         fail("ambiguous checkpoint key: " + normalized)
                     keys[normalized] = (path, name)
 
-    checks, checked_bytes = 0, 0
+    checks, checked_bytes, input_bytes = 0, 0, 0
+    conversions = []
     with contextlib.ExitStack() as stack:
         handles = {}
 
@@ -171,18 +207,16 @@ def prove_checkpoint(model):
             return f.get_tensor(raw_name) if rows is None else f.get_slice(raw_name)[:rows]
 
         def compare(dst, name, *, rows=None, reshape=False):
-            nonlocal checks, checked_bytes
-            src = get(name, rows)
-            if reshape and src.numel() == dst.numel():
-                src = src.reshape(dst.shape)
-            if src.shape != dst.shape or src.dtype != dst.dtype:
-                fail("source shape/dtype mismatch: " + name + " " + str(tuple(src.shape)) + " " + str(src.dtype))
-            x, y = flat_bytes(dst), flat_bytes(src)
-            for start in range(0, x.numel(), CHUNK):
-                if not torch.equal(x[start:start+CHUNK].cpu(), y[start:start+CHUNK]):
-                    fail("source bytes differ (possible native transform): " + name)
+            nonlocal checks, checked_bytes, input_bytes
+            original_bytes, runtime_bytes, conversion = prove_tensor_bytes(
+                dst, get(name, rows), name, reshape=reshape
+            )
+            if conversion is not None:
+                conversions.append(conversion)
+                print("KILOVOLT_SAMPLE_SOURCE_CONVERSION", json.dumps(conversion), flush=True)
             checks += 1
-            checked_bytes += x.numel()
+            input_bytes += original_bytes
+            checked_bytes += runtime_bytes
 
         lp = prefix + "linear_attn."
         for target, names, widths in (
@@ -203,6 +237,7 @@ def prove_checkpoint(model):
         compare(lin.conv1d.weight, lp + "conv1d.weight", reshape=True)
         compare(lin.A_log, lp + "A_log")
         compare(lin.dt_bias, lp + "dt_bias")
+        print("KILOVOLT_SAMPLE_PROOF_PROGRESS linear_attention", checks, checked_bytes, flush=True)
         for e in range(256):
             ep = prefix + "mlp.experts." + str(e) + "."
             compare(exp.w13_weight[e, :512], ep + "gate_proj.weight")
@@ -211,12 +246,16 @@ def prove_checkpoint(model):
             compare(exp.w13_weight_scale_inv[e, :4], ep + "gate_proj.weight_scale_inv")
             compare(exp.w13_weight_scale_inv[e, 4:], ep + "up_proj.weight_scale_inv")
             compare(exp.w2_weight_scale_inv[e], ep + "down_proj.weight_scale_inv")
+            if (e + 1) % 64 == 0:
+                print("KILOVOLT_SAMPLE_PROOF_PROGRESS experts", e+1, checks, checked_bytes, flush=True)
 
         ple_key = "model.layers.1.ple.ple_embedding.ngram_embedding.shard_0.weight"
         compare(table[:PLE_ROWS], ple_key, rows=PLE_ROWS)
 
     return {"source_checks": checks, "source_bytes_compared": checked_bytes,
-            "ple_prefix_rows": PLE_ROWS, "source_method": "exact checkpoint bytes, no cast"}
+            "checkpoint_input_bytes": input_bytes, "source_conversions": conversions,
+            "ple_prefix_rows": PLE_ROWS,
+            "source_method": "exact runtime bytes; explicit A_log BF16-to-FP32 widening only"}
 
 
 def select_views(model):
@@ -341,7 +380,12 @@ def capture(runner, role, output_dir):
     torch.cuda.synchronize()
     before = torch.cuda.memory_allocated()
     start = time.perf_counter()
-    proof = prove_checkpoint(runner.model)
+    try:
+        proof = prove_checkpoint(runner.model)
+    except Exception as exc:
+        write_report(out / "sample-error.json", {"stage": "source_proof", "role": role,
+                     "type": type(exc).__name__, "error": str(exc)})
+        raise
     proof_s = time.perf_counter() - start
     print("KILOVOLT_SAMPLE_SOURCE_PROOF", json.dumps(proof), flush=True)
     selected = select_views(runner.model)

@@ -288,12 +288,19 @@ def main():
                     (out / "restore.json").write_text(json.dumps(restored, indent=2) + "\n")
                     status["restore"] = restored
                     print(lines[0], flush=True)
+                except Exception as exc:
+                    if not (out / "restore.log").exists():
+                        (out / "restore.log").write_text(type(exc).__name__ + ": " + str(exc) + "\n")
+                    raise
                 finally:
                     docker("rm", "-f", name, check=False)
             status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
                           experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
         status["error"] = type(exc).__name__ + ": " + str(exc)
+        error_path = out / "sample-error.json"
+        if args.sample_image and error_path.is_file():
+            status["sample_error"] = json.loads(error_path.read_text())
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")

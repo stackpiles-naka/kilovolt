@@ -47,3 +47,47 @@ class StorageSampleTests(unittest.TestCase):
             validate(m)
         m["blocks"][0]["region"] = "prefix"
         self.assertEqual(validate(m), 16)
+
+try:
+    import torch
+except ImportError:
+    torch = None
+
+
+@unittest.skipIf(torch is None, "PyTorch unavailable")
+class SourceProofTests(unittest.TestCase):
+    def test_a_log_widening(self):
+        from benchmarks.sglang_storage_sample import prove_tensor_bytes
+        src = torch.tensor([-2.5, 0.0, -0.0, 1.25], dtype=torch.bfloat16)
+        dst = src.float()
+        in_bytes, out_bytes, conversion = prove_tensor_bytes(
+            dst, src, "model.layers.0.linear_attn.A_log"
+        )
+        self.assertEqual((in_bytes, out_bytes), (8, 16))
+        self.assertEqual(conversion["operation"], "bf16_to_fp32")
+        self.assertEqual(src.dtype, torch.bfloat16)
+        self.assertEqual(dst.dtype, torch.float32)
+
+    def test_widening_rejects_changed_bits(self):
+        from benchmarks.sglang_storage_sample import prove_tensor_bytes
+        src = torch.tensor([-0.0, 1.25], dtype=torch.bfloat16)
+        dst = src.float()
+        dst[0] = 0.0
+        with self.assertRaisesRegex(ValueError, "source bytes differ"):
+            prove_tensor_bytes(dst, src, "model.layers.0.linear_attn.A_log")
+
+    def test_unapproved_cast_rejected(self):
+        from benchmarks.sglang_storage_sample import prove_tensor_bytes
+        src = torch.ones(4, dtype=torch.bfloat16)
+        with self.assertRaisesRegex(ValueError, "source dtype mismatch"):
+            prove_tensor_bytes(src.float(), src, "another.weight")
+        with self.assertRaisesRegex(ValueError, "source dtype mismatch"):
+            prove_tensor_bytes(src, src.float(), "model.layers.0.linear_attn.A_log")
+
+    def test_exact_fp8_and_shape_checks(self):
+        from benchmarks.sglang_storage_sample import prove_tensor_bytes
+        src = torch.arange(4, dtype=torch.float32).to(torch.float8_e4m3fn)
+        self.assertEqual(prove_tensor_bytes(src.clone(), src, "expert.weight"),
+                         (4, 4, None))
+        with self.assertRaisesRegex(ValueError, "source shape mismatch"):
+            prove_tensor_bytes(src.reshape(2, 2), src, "expert.weight")
