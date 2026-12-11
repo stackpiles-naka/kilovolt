@@ -39,3 +39,5 @@ After Experiment 001, an exploratory <=2 s weight-restore target was set for thi
 [006e MTP expert pilot](research/results/006e-mtp-dgx-spark.md) completed: 55.03 GB cumulative direct restoration, full KV capacity and 14/14 smoke requests. Next: 006f exact native draft role selection; other residual weights and matched performance comparison remain open.
 
 [006f draft role selection](research/results/006f-draft-selective-dgx-spark.md) passed: 98.11% less draft materialization, 1.22 s residual iterator, full KV capacity. Next: 006g explicit trusted-local certificate reuse, preserving restore/live byte checks, then remaining source/alias coverage and I/O optimization.
+
+[006g-r2 certification reuse](research/results/006g-cert-reuse-r2-dgx-spark.md) completed: preflight 84.58 to 0.73 s, both full capacity and selected-byte verification. Next 006h: real-extent buffered/direct I/O profile; then optimize measured restore paths and complete remaining coverage.
