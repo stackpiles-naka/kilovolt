@@ -1,0 +1,89 @@
+{
+  "experiment": "006a",
+  "date": "2026-12-11",
+  "code_revision": "df84aae6976be764cf2f96654148b171d7fa8c96",
+  "status": "completed",
+  "source_sha256": {
+    "summary": "b6936940661600e0ff68932d8cac6fa3153ae4cd59099f15f390590a7fb1a04e",
+    "target": "99019a0241ae211a9ab571dca6d4665a11ae7d8c38886511fa7b82408b319cee",
+    "draft": "9ac6142a4a737619d2517b946f0e5eba083d4e54c5efb3cf58e3a512e304e1e1"
+  },
+  "checkpoint_bytes": 60165780266,
+  "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+  "torch": "2.14.1+cu130",
+  "cuda": "13.0",
+  "wall_seconds": 71.24848283402389,
+  "roles": {
+    "target": {
+      "modules": 1430,
+      "module_aliases": 19,
+      "tensor_slots": 1452,
+      "tensor_objects": 1392,
+      "storages": 1302,
+      "storage_bytes": {
+        "cuda": 39107972298,
+        "cpu": 20480458752
+      },
+      "dtype_bytes": {
+        "float8_e4m3fn": 52692713472,
+        "bfloat16": 6543860578,
+        "float32": 351856464,
+        "int64": 536
+      },
+      "slot_kinds": {
+        "parameter": 1345,
+        "buffer": 47,
+        "attribute": 60
+      },
+      "nonpersistent_buffers": 43,
+      "null_slots": 586,
+      "shared_storages": 120,
+      "noncontiguous_slots": 0,
+      "uncovered_storages": 0,
+      "issues": 0,
+      "opaque_values": 19237,
+      "pinned_cpu_slots": 1,
+      "allocated_before_after": 39140939264,
+      "reserved_before_after": 39401291776,
+      "inventory_s": 0.03821940696798265
+    },
+    "draft": {
+      "modules": 44,
+      "module_aliases": 1,
+      "tensor_slots": 42,
+      "tensor_objects": 42,
+      "storages": 42,
+      "storage_bytes": {
+        "cuda": 3214834952,
+        "cpu": 0
+      },
+      "dtype_bytes": {
+        "float8_e4m3fn": 805306368,
+        "bfloat16": 2140896256,
+        "float32": 268632072,
+        "int64": 256
+      },
+      "slot_kinds": {
+        "parameter": 34,
+        "buffer": 8,
+        "attribute": 0
+      },
+      "nonpersistent_buffers": 8,
+      "null_slots": 18,
+      "shared_storages": 0,
+      "noncontiguous_slots": 0,
+      "uncovered_storages": 0,
+      "issues": 0,
+      "opaque_values": 591,
+      "pinned_cpu_slots": 0,
+      "allocated_before_after": 42087341568,
+      "reserved_before_after": 42240835584,
+      "inventory_s": 0.01458376896334812
+    }
+  },
+  "notes": [
+    "Storage totals deduplicated per role only, not across roles. No payload or proof of initialization.",
+    "Draft load changes CUDA allocated bytes by 2946402304, less than draft enumerated storage bytes by 268432648. Compatible with shared RoPE, but not verified.",
+    "Opaque object traversal incomplete; no full restore contract or ready-server test."
+  ]
+}

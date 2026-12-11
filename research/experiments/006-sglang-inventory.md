@@ -29,3 +29,15 @@ python3 -m benchmarks.sglang_inventory \
 ```
 
 The local directory must be new. The host runner needs Docker and Python 3; the pinned container provides PyTorch and SGLang. Production configuration is not changed. This diagnostic intentionally does not pre-read all shards or benchmark loading speed. CPU tests exercise metadata aliases and patch anchors; the first GPU run is required to verify the real hook and model structures.
+
+## 006a result and 006b preflight
+
+[006a measurements](../results/006a-dgx-spark.md) confirm FP8, CPU-pinned storage and shared views. Before capturing payloads, inspect the exact engine's full weight-postprocessing contract and PreshardedModelLoader as an existing optimized-loader baseline. Run the metadata/source-only preflight in the pinned image with no GPU, no network, and no model mount:
+
+```sh
+docker run --rm --pull=never --network none -i --entrypoint python3 \
+  sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec - \
+  < benchmarks/sglang_restore_contract.py > local-results/006b-contract.json
+```
+
+Source hashes are verified; the output stays local. This is the first part of 006b, not a capture or restoration success. Check the final sharing boundary and full initialization before writing any image. The original 006a CPU CI passed; the new preflight tests are separate.

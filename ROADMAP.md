@@ -6,6 +6,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 2026-12-11 follow-up: [production H4R startup](research/results/005g-production.md) succeeded with full reported KV capacity in one run; public announcement recorded. [Experiment 006](research/experiments/006-sglang-inventory.md) begins engine-specific storage inventory, not a restore implementation yet.
 
+[006a inventory](research/results/006a-dgx-spark.md) completed: 62.80 GB per-role storage sum before cross-role deduplication, including 20.48 GB pinned host PLE. Native restore boundary, initialization and cross-role sharing remain open. Next: 006b exact installed-source contract preflight and a verified restore prototype.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |
