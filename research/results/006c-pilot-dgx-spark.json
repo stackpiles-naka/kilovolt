@@ -1,0 +1,94 @@
+{
+  "experiment": "006c-pilot",
+  "date": "2026-12-11",
+  "code_revision": "86f03138246bf8541c101727d378b938896c68ed",
+  "status": "completed",
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "config_sha256": "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f",
+  "sample_manifest_sha256": "cdaf795150c9b23d5fe6645a481d9d25467effef4cb937c7f1629ab15e69cf93",
+  "gpu_bytes_bound": 856162496,
+  "verified_sample_bytes": 872939712,
+  "source_checks": 1544,
+  "verified_blocks": 9,
+  "verified_views": 14,
+  "omitted_keys": 1543,
+  "omitted_checkpoint_bytes": 856162432,
+  "binding": {
+    "read_hash_copy_seconds": 0.4349038299988024,
+    "readback_sha256_seconds": 0.3660624820040539,
+    "restore_total_seconds": 0.8012315870146267,
+    "restore_bind_seconds": 0.8015997249749489,
+    "cuda_allocated_before": 39066598912,
+    "cuda_allocated_after": 39066598912,
+    "post_load_verification_seconds": 1.2458363139885478
+  },
+  "startup": {
+    "target_weight_s": 43.57,
+    "draft_weight_s": 9.06,
+    "total_weight_s": 52.62929837993579,
+    "server_ready_s": 162.36473018699326,
+    "kv_allocate_s": 7.067434328957461,
+    "scheduler_e2e_s": 120.94709206401603,
+    "tokenizer_e2e_s": 126.05457747395849,
+    "graph_s": {
+      "target_verify": 43.34499269898515,
+      "draft_decode": 2.7447758210473694,
+      "draft_extend": 0.4667125280248001
+    },
+    "experiment_wall_s": 182.67613134899875
+  },
+  "serving": {
+    "max_running_requests": 11,
+    "context_length": 524288,
+    "max_total_num_tokens": 5799936,
+    "kv_cache_dtype": "fp4_e4m3_block16",
+    "quality_requests": 3,
+    "quality_completion_tokens": 192,
+    "concurrent_requests": 11,
+    "concurrent_completion_tokens": 704,
+    "batch_wall_s": 9.342289127002005,
+    "aggregate_output_tps": 75.35626337716629,
+    "successful_generate_requests": 14,
+    "quality_seconds": [
+      1.8028177290107124,
+      1.4626660190406255,
+      1.3751197750098072
+    ],
+    "batch_seconds": [
+      8.924053040973376,
+      9.015810673008673,
+      9.016237723990344,
+      9.273201064032037,
+      9.274675015010871,
+      9.27129630203126,
+      9.272774060955271,
+      9.335034362971783,
+      9.277565941971261,
+      9.017620572005399,
+      9.27337243797956
+    ]
+  },
+  "warnings": {
+    "data_race": 4,
+    "fp4_kv_accuracy": 2,
+    "freeze_gc_failed": false,
+    "shutdown_semaphore_warning": true
+  },
+  "source_sha256": {
+    "omission": "ebbb16ded96f2f8561d9804071ba0cf94b7a624869203921d991f13666ce737a",
+    "binding": "c8a787e03d88963c896e44b5e9bdc665cbfb7ab5d4c2915c081c0229bfb81ff7",
+    "draft": "9cecf2d0506355d8efb4ba84782c66c4f8c6aa1d898fea51d678d94fe8938fee",
+    "target": "977ba19a787313eac9ab5b8e75b3988cd454dbb3d3e2cf8f72d5dc491c71c713",
+    "summary": "d8b4f160baa27384be41a56dd79498c973992188ff8ed8722d0a48abe3acbe07",
+    "execution": "6d4d3d0c9e4da52bf97a7bdc75613d0de52d1b2f7ad486234cc15d973fd136cb",
+    "server": "045dcfbec1e4d23c96b2d837864bc9c25dc6373fe49e1e0b1d6a304500409d6b",
+    "client": "ed4c4b0f4e1c47f57a8c876ae4941d13a94c83b5fbe58fb6170f557868cd6c7e",
+    "client_log": "3cdfe74afb61ef0337c973d02f246ca5a48c2dd04f740110bb52747fdd00ca93"
+  },
+  "notes": [
+    "Nine uploaded reports agree. Replaced only layer 0 selected GPU tensors; native PLE prefix verified, not restored into model. All 33 shards still read for each role.",
+    "One cold-start-style smoke workload with JIT; no throughput/quality equivalence or speedup claim; quality probes truncated at 64 tokens.",
+    "All 11 concurrent HTTP requests completed; logs show staged prefill, not proof of 11 simultaneous full-context decodes.",
+    "No production changes."
+  ]
+}

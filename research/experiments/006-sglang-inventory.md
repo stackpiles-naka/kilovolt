@@ -43,3 +43,7 @@ docker run --rm --pull=never --network none -i --entrypoint python3 \
 Source hashes are verified; the output stays local. This is the first part of 006b, not a capture or restoration success. Check the final sharing boundary and full initialization before writing any image. The original 006a CPU CI passed; the new preflight tests are separate.
 
 [006b contract findings and bounded sample experiment](006b-native-storage-contract.md): source preflight completed; next validate actual bytes and view aliases in a fresh process before full-model restoration.
+
+## 006c expansion
+
+[006c native binding pilot result and 006c-wide protocol](../results/006c-pilot-dgx-spark.md). Run `--wide-capture` on the isolated host harness, then `--wide-rebind <capture-report-directory>` using a new output directory. Requires 36 GiB disk free, captures 33.74 GB selected GPU storage and validates exact source bytes. PLE and MTP remain native. No weight payload should leave the host. Full wide GPU validation is pending.

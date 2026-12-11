@@ -122,7 +122,7 @@ def flat_bytes(t):
     return t.detach().reshape(-1).view(torch.uint8)
 
 
-def prove_tensor_bytes(dst, src, name, *, reshape=False):
+def prove_tensor_bytes(dst, src, name, *, reshape=False, allow_layer_a_log=False):
     """Compare against native destination representation, not numerical tolerance.
 
     Only the audited GDN A_log BF16 -> FP32 widening is permitted here.
@@ -138,8 +138,11 @@ def prove_tensor_bytes(dst, src, name, *, reshape=False):
     source_bytes = src.numel() * src.element_size()
     conversion = None
     if src.dtype != dst.dtype:
-        if (name == "model.layers.0.linear_attn.A_log"
-            and src.dtype == torch.bfloat16 and dst.dtype == torch.float32):
+        import re
+        allowed = name == "model.layers.0.linear_attn.A_log" or (
+            allow_layer_a_log and re.fullmatch(r"model\.layers\.(?:[0-9]|[1-3][0-9])\.linear_attn\.A_log", name)
+        )
+        if (allowed and src.dtype == torch.bfloat16 and dst.dtype == torch.float32):
             # Qwen3_5GatedDeltaNet explicitly allocates A_log in FP32.
             # Reproduce copy_ widening on the reference only, never modify dst.
             src = src.to(device="cpu", dtype=torch.float32)
@@ -282,7 +285,7 @@ def select_views(model):
     return result
 
 
-def describe(selected):
+def describe(selected, *, linear_prefix="model.layers.0.linear_attn."):
     import torch
     blocks, views, storage_map, object_map, raw = [], [], {}, {}, []
     offset = 0
@@ -318,18 +321,18 @@ def describe(selected):
                 "cuda_version": torch.version.cuda, "device_capability": list(torch.cuda.get_device_capability())}
     validate(manifest)
     by_path = {x["path"]: x for x in views}
-    lp = "model.layers.0.linear_attn."
-    for names, field in (
-        (("_fused_in_proj_weight", "in_proj_qkvz.weight", "in_proj_ba.weight"), "block"),
-        (("conv1d.weight", "attn.conv_weights"), "block"),
-        (("A_log", "attn.A_log"), "object"),
-        (("dt_bias", "attn.dt_bias"), "object"),
-    ):
-        if len({by_path[lp+n][field] for n in names}) != 1:
-            fail("expected native alias missing: " + repr(names))
-    # Only source-compared views count as initialization evidence. Derived
-    # views and duplicate Parameter paths must not hide gaps or overlaps.
-    excluded = {lp + name for name in (
+    lp = linear_prefix
+    if lp is not None:
+        for names, field in (
+            (("_fused_in_proj_weight", "in_proj_qkvz.weight", "in_proj_ba.weight"), "block"),
+            (("conv1d.weight", "attn.conv_weights"), "block"),
+            (("A_log", "attn.A_log"), "object"),
+            (("dt_bias", "attn.dt_bias"), "object"),
+        ):
+            if len({by_path[lp+n][field] for n in names}) != 1:
+                fail("expected native alias missing: " + repr(names))
+    # Only independent source-compared views count as coverage.
+    excluded = set() if lp is None else {lp + name for name in (
         "_fused_in_proj_weight", "attn.conv_weights", "attn.A_log", "attn.dt_bias"
     )}
     verified_ranges = {b["id"]: [] for b in blocks}

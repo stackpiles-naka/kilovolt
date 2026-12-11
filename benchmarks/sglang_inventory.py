@@ -164,12 +164,15 @@ def main():
     modes = p.add_mutually_exclusive_group()
     modes.add_argument("--sample-image", action="store_true", help="006b verified native-storage sample")
     modes.add_argument("--sample-rebind", type=pathlib.Path, help="006c: completed 006b-r2 report directory")
+    modes.add_argument("--wide-capture", action="store_true", help="006c-wide: capture 40 MoE / 30 GDN layers")
+    modes.add_argument("--wide-rebind", type=pathlib.Path, help="006c-wide: completed wide capture report")
     args = p.parse_args()
     out = args.output_dir.resolve()
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
-    rebind = args.sample_rebind is not None
-    experiment = "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
-    role_schema = "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
+    wide = args.wide_capture or args.wide_rebind is not None
+    rebind = args.sample_rebind is not None or args.wide_rebind is not None
+    experiment = ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    role_schema = "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
     experiment_start = time.monotonic()
@@ -200,7 +203,32 @@ def main():
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
-        if rebind:
+        if wide:
+            import shutil
+            from benchmarks.sglang_wide_storage import validate_index, TOTAL_BYTES
+            if status["config_sha256"] != "fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f":
+                raise RuntimeError("wide checkpoint config mismatch")
+            if args.wide_capture:
+                if shutil.disk_usage(out).free < 36 * 1024**3:
+                    raise RuntimeError("wide capture needs at least 36 GiB free")
+                image_mounts += ["--env", "KILOVOLT_WIDE_MODE=capture"]
+            else:
+                prior = args.wide_rebind.resolve(strict=True)
+                report = json.loads((prior / "summary.json").read_text())
+                target = report["target"]
+                if (report["experiment"] != "006c-wide-capture" or
+                    report["status"] != "completed" or target["status"] != "captured" or
+                    report["image"] != IMAGE or report["config_sha256"] != status["config_sha256"] or
+                    target["payload_bytes"] != TOTAL_BYTES):
+                    raise RuntimeError("incompatible wide capture report")
+                index_digest = validate_index(target["index"])
+                if index_digest != target["index_sha256"]:
+                    raise RuntimeError("wide capture index digest mismatch")
+                image_mounts += ["--env", "KILOVOLT_WIDE_MODE=rebind",
+                                 "--env", "KILOVOLT_WIDE_INDEX_SHA256=" + index_digest,
+                                 "--mount", f"type=bind,src={prior / 'wide-image'},dst=/kilovolt-wide,readonly"]
+                status["wide_index_sha256"] = index_digest
+        if rebind and not wide:
             from benchmarks.sglang_sample_rebind import check_manifest
             prior = args.sample_rebind.resolve(strict=True)
             report = json.loads((prior / "summary.json").read_text())
@@ -225,8 +253,12 @@ def main():
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
-            probe = pathlib.Path(__file__).with_name("sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
-            if rebind:
+            probe = pathlib.Path(__file__).with_name("sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            if wide:
+                pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
+                (probe_dir / "sample_rebind.py").write_bytes(pilot.read_bytes())
+                status["sample_rebind_sha256"] = digest(pilot.read_bytes())
+            if rebind or wide:
                 sample_file = pathlib.Path(__file__).with_name("sglang_storage_sample.py")
                 (probe_dir / "storage_sample.py").write_bytes(sample_file.read_bytes())
                 status["storage_sample_sha256"] = digest(sample_file.read_bytes())
@@ -340,13 +372,13 @@ def main():
                           experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
         status["error"] = type(exc).__name__ + ": " + str(exc)
-        error_path = out / "sample-error.json"
-        if args.sample_image and error_path.is_file():
-            status["sample_error"] = json.loads(error_path.read_text())
+        error_path = out / ("wide-error.json" if wide else "sample-error.json")
+        if (args.sample_image or wide) and error_path.is_file():
+            status["probe_error"] = json.loads(error_path.read_text())
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print(("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":
