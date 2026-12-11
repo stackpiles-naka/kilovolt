@@ -242,7 +242,9 @@ def certify_retained(shards, plan):
 class SelectiveShardFilter:
     """Created on caller thread, shared by native bounded shard workers."""
     def __init__(self, paths, expected, expected_bytes, report_dir=REPORT,
-                 *, reader="mmap", certificate=None):
+                 *, reader="mmap", certificate=None, report_prefix=""):
+        require(report_prefix in ("","draft-"),"unexpected report prefix")
+        self.report_prefix=report_prefix
         require(reader in ("mmap","readinto"),"unsupported selective reader")
         self.reader=reader
         self.certificate=certificate
@@ -327,7 +329,7 @@ class SelectiveShardFilter:
         result = {"omitted_keys": len(self.expected),
                   "omitted_checkpoint_bytes": self.expected_bytes}
         sample = sample_module()
-        sample["write_report"](self.report_dir/"omission.json", result)
+        sample["write_report"](self.report_dir/(self.report_prefix+"omission.json"), result)
         stats = {**result, "filtered_shards": len(planned),
                  "unchanged_buffered_shards": len(self.plan)-len(planned),
                  "selected_shard_retained_keys": sum(len(names-omit) for names,omit in self.plan.values() if omit),
@@ -338,7 +340,7 @@ class SelectiveShardFilter:
                  "direct_bytes_read":sum(x["payload_bytes_read"] for x in self.direct_stats.values()),
                  "iterator_elapsed_seconds": time.perf_counter()-self.started,
                  "scope": "logical tensor materialization skipped; physical disk reads not measured"}
-        sample["write_report"](self.report_dir/"selective.json", stats)
+        sample["write_report"](self.report_dir/(self.report_prefix+"selective.json"), stats)
         print("KILOVOLT_FAST_OMISSION",json.dumps(stats),flush=True)
 
 
@@ -379,8 +381,35 @@ def make_filter(paths):
                                 certificate=certificate)
 
 
+def mtp_module():
+    return runpy.run_path(str(PROBE/"mtp_image.py"))
+
+
+def mtp_enabled():
+    return os.environ.get("KILOVOLT_MTP_MODE")=="rebind"
+
+
+def make_draft_filter(paths):
+    require(mtp_enabled(),"unexpected draft selective filter")
+    require(len(paths)==33 and all(Path(p).parent==Path("/weights") for p in paths),
+            "unexpected draft source shard list")
+    mtp=mtp_module()
+    expected=mtp["source_names"]()
+    require(len(expected)==mtp["SOURCE_KEYS"],"unexpected draft source plan")
+    # Do not omit target-branch source keys yet: prove only the actual
+    # restored MTP expert subset. Other draft materialization stays native.
+    return SelectiveShardFilter(paths,expected,mtp["TOTAL_BYTES"],
+                                reader="mmap",report_prefix="draft-")
+
+
+def prepare_draft(model,weights):
+    require(mtp_enabled(),"unexpected draft restore")
+    mtp_module()["restore_native"](model,globals())
+    return weights
+
+
 def patch_weight_utils(source):
-    """Preserve the native sliding window, file/key order, and draft path."""
+    """Preserve native sliding window/order; draft filtering is opt-in."""
     tree = ast.parse(source)
     fn, = [n for n in tree.body if isinstance(n, ast.FunctionDef)
            and n.name=="buffered_multi_thread_safetensors_weights_iterator"]
@@ -415,7 +444,12 @@ def patch_weight_utils(source):
         "    _kv_filter = None\n"
         "    if _KILOVOLT_DRAFT_LOAD.get() is False:\n"
         "        import runpy\n"
-        "        _kv_filter = runpy.run_path('/kilovolt-probe/inventory.py')['make_filter'](hf_weights_files)\n")
+        "        _kv_filter = runpy.run_path('/kilovolt-probe/inventory.py')['make_filter'](hf_weights_files)\n"
+        "    elif _KILOVOLT_DRAFT_LOAD.get() is True:\n"
+        "        import os as _kv_os\n"
+        "        if _kv_os.environ.get('KILOVOLT_MTP_MODE') == 'rebind':\n"
+        "            import runpy\n"
+        "            _kv_filter = runpy.run_path('/kilovolt-probe/inventory.py')['make_draft_filter'](hf_weights_files)\n")
     result = "".join(lines)
     compile(result,"<weight_utils>","exec")
     return result
@@ -633,8 +667,11 @@ def capture(runner,role,output_dir):
     sample=sample_module()
     out=Path(output_dir)
     try:
-        result=({"status":"native_draft_load","memory_after_reclaim":snapshot()}
-                if role=="draft" else verify_live(runner.model,out))
+        if role=="draft":
+            result=(mtp_module()["verify_live"](runner.model,globals()) if mtp_enabled()
+                    else {"status":"native_draft_load","memory_after_reclaim":snapshot()})
+        else:
+            result=verify_live(runner.model,out)
         sample["write_report"](out/(role+".json"),{"schema":"kilovolt-sglang-wide-1",
                                                   "role":role,"summary":result})
     except Exception as exc:

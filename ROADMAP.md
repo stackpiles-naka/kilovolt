@@ -18,6 +18,8 @@ Status as of 2026-12-10: Phase 0 design recorded. Phase 1 initial [RTX 3080 Ti b
 
 [006c readinto](research/results/006c-wide-fast-readinto-dgx-spark.md) verified selected bytes but slower startup and 99.75% capacity; do not adopt. Next: 006d logical PLE image into the native pinned allocation, retaining the prior successful selective mmap path.
 
+[006d PLE direct](research/results/006d-ple-direct-dgx-spark.md) completed: 54.22 GB target directly verified including full pinned PLE, full KV capacity, 14/14 smoke requests; slower startup under different cache/swap conditions. Next: 006e verified native MTP expert capture/rebind, then remaining target and draft coverage.
+
 | Phase | Deliverable | Exit evidence |
 | --- | --- | --- |
 | 0 | Scope, prior art, hypotheses and measurement protocol | Public research plan |

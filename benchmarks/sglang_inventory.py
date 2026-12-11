@@ -185,12 +185,18 @@ def main():
     modes.add_argument("--sample-rebind", type=pathlib.Path, help="006c: completed 006b-r2 report directory")
     modes.add_argument("--wide-capture", action="store_true", help="006c-wide: capture 40 MoE / 30 GDN layers")
     modes.add_argument("--wide-rebind", type=pathlib.Path, help="006c-wide: completed wide capture report")
+    modes.add_argument("--mtp-capture",action="store_true",
+                       help="006e: capture source-proven MTP expert storage")
+    p.add_argument("--mtp-rebind",type=pathlib.Path,
+                   help="006e: completed MTP capture directory; requires PLE direct")
     p.add_argument("--wide-fast", action="store_true", help="006c: certified selective and pipelined wide restore")
     p.add_argument("--selective-reader", choices=("mmap","readinto"), default="mmap",
                    help="wide-fast mixed-shard reader; readinto verifies retained native-source digests")
     p.add_argument("--ple-direct",action="store_true",
                    help="006d: certified PLE logical image into native pinned storage")
     args = p.parse_args()
+    if args.mtp_rebind is not None and not args.ple_direct:
+        p.error("--mtp-rebind requires --ple-direct")
     if args.ple_direct and (not args.wide_fast or args.selective_reader!="mmap"):
         p.error("--ple-direct requires --wide-fast and --selective-reader mmap")
     if args.selective_reader != "mmap" and not args.wide_fast:
@@ -202,8 +208,8 @@ def main():
     out.mkdir(mode=0o700, parents=True, exist_ok=False)
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
-    experiment = "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
-    role_schema = "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
+    experiment = "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
     experiment_start = time.monotonic()
@@ -235,6 +241,16 @@ def main():
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
         checkpoint_files = checkpoint_before = None
+        mtp_manifest_sha=None
+        if args.mtp_capture:
+            import shutil
+            from benchmarks.sglang_wide_fast import checkpoint_fingerprint
+            if status["config_sha256"]!="fd8c8182b75563f52bec557fabaa54b451dbb2a34ae80e2d641cf1c3ea51e70f":
+                raise RuntimeError("MTP checkpoint config mismatch")
+            if shutil.disk_usage(out).free<3*1024**3:
+                raise RuntimeError("MTP capture needs 3 GiB free")
+            checkpoint_files,checkpoint_before,fingerprint=checkpoint_fingerprint(weights)
+            status["checkpoint_preflight"]=fingerprint
         if wide:
             import shutil
             from benchmarks.sglang_wide_storage import validate_index, TOTAL_BYTES
@@ -272,6 +288,23 @@ def main():
                     checkpoint_files, checkpoint_before, fingerprint = checkpoint_fingerprint(weights)
                     status["checkpoint_preflight"] = fingerprint
                     print("KILOVOLT_FAST_CHECKPOINT_FINGERPRINT", json.dumps(fingerprint), flush=True)
+        if args.mtp_rebind is not None:
+            from benchmarks.sglang_mtp_image import canonical, TOTAL_BYTES as MTP_BYTES, SOURCE_KEYS as MTP_KEYS
+            prior=args.mtp_rebind.resolve(strict=True)
+            old=json.loads((prior/"summary.json").read_text())
+            draft=old["draft"]
+            mtp_manifest_sha=canonical(draft["manifest"])
+            if (old["experiment"]!="006e-mtp-capture" or old["status"]!="completed"
+                or old["image"]!=IMAGE or old["config_sha256"]!=status["config_sha256"]
+                or old["checkpoint_preflight"]["checkpoint_sha256"]!=status["checkpoint_preflight"]["checkpoint_sha256"]
+                or not old["checkpoint_stat_guard_passed"]
+                or draft["status"]!="captured" or draft["payload_bytes"]!=MTP_BYTES
+                or draft["source_checks"]!=MTP_KEYS or mtp_manifest_sha!=draft["manifest_sha256"]):
+                raise RuntimeError("incompatible MTP capture report")
+            image_mounts += ["--env","KILOVOLT_MTP_MODE=rebind",
+                             "--env","KILOVOLT_MTP_MANIFEST_SHA256="+mtp_manifest_sha,
+                             "--mount",f"type=bind,src={prior / 'mtp-image'},dst=/kilovolt-mtp,readonly"]
+            status["mtp_manifest_sha256"]=mtp_manifest_sha
         if rebind and not wide:
             from benchmarks.sglang_sample_rebind import check_manifest
             prior = args.sample_rebind.resolve(strict=True)
@@ -297,17 +330,22 @@ def main():
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
-            probe = pathlib.Path(__file__).with_name("sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            probe = pathlib.Path(__file__).with_name("sglang_mtp_image.py" if args.mtp_capture else "sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
             if wide:
                 pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
                 (probe_dir / "sample_rebind.py").write_bytes(pilot.read_bytes())
                 status["sample_rebind_sha256"] = digest(pilot.read_bytes())
-            if rebind or wide:
+            if rebind or wide or args.mtp_capture:
                 sample_file = pathlib.Path(__file__).with_name("sglang_storage_sample.py")
                 (probe_dir / "storage_sample.py").write_bytes(sample_file.read_bytes())
                 status["storage_sample_sha256"] = digest(sample_file.read_bytes())
             (probe_dir / "inventory.py").write_bytes(probe.read_bytes())
             status["probe_sha256"] = digest(probe.read_bytes())
+            if args.mtp_rebind is not None:
+                mtp_file=pathlib.Path(__file__).with_name("sglang_mtp_image.py")
+                payload=mtp_file.read_bytes()
+                (probe_dir/"mtp_image.py").write_bytes(payload)
+                status["mtp_probe_sha256"]=digest(payload)
             if fast:
                 wide_file = pathlib.Path(__file__).with_name("sglang_wide_storage.py")
                 (probe_dir / "wide_storage.py").write_bytes(wide_file.read_bytes())
@@ -499,17 +537,35 @@ def main():
                 if file_signatures(checkpoint_files) != checkpoint_before:
                     raise RuntimeError("checkpoint changed during serving experiment")
                 status["checkpoint_stat_guard_passed"] = True
+            if args.mtp_capture:
+                from benchmarks.sglang_wide_fast import file_signatures
+                from benchmarks.sglang_mtp_image import TOTAL_BYTES as MTP_BYTES, SOURCE_KEYS as MTP_KEYS
+                if file_signatures(checkpoint_files)!=checkpoint_before:
+                    raise RuntimeError("checkpoint changed during MTP capture")
+                if (status["draft"]["status"]!="captured" or
+                    status["draft"]["payload_bytes"]!=MTP_BYTES or
+                    status["draft"]["source_checks"]!=MTP_KEYS):
+                    raise RuntimeError("incomplete MTP capture")
+                status["checkpoint_stat_guard_passed"]=True
+            if args.mtp_rebind is not None:
+                from benchmarks.sglang_mtp_image import TOTAL_BYTES as MTP_BYTES, SOURCE_KEYS as MTP_KEYS
+                d=status["draft"]
+                if (d["status"]!="verified" or d["verified_bytes"]!=MTP_BYTES
+                    or d["source_checks"]!=MTP_KEYS or d["manifest_sha256"]!=mtp_manifest_sha
+                    or not d["native_storage_identity_preserved"]
+                    or d["omission"]!={"omitted_keys":MTP_KEYS,"omitted_checkpoint_bytes":MTP_BYTES}):
+                    raise RuntimeError("incomplete MTP native restore")
             status.update(status="completed", wall_seconds=status["capture_wall_seconds"],
                           experiment_wall_seconds=time.monotonic()-experiment_start)
     except Exception as exc:
         status["error"] = type(exc).__name__ + ": " + str(exc)
-        error_path = out / ("wide-error.json" if wide else "sample-error.json")
-        if (args.sample_image or wide) and error_path.is_file():
+        error_path = out / ("mtp-error.json" if args.mtp_capture else "wide-error.json" if wide else "sample-error.json")
+        if (args.sample_image or wide or args.mtp_capture) and error_path.is_file():
             status["probe_error"] = json.loads(error_path.read_text())
         raise
     finally:
         (out / "summary.json").write_text(json.dumps(status, indent=2) + "\n")
-    print("EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
+    print("EXPERIMENT_006E_MTP_CAPTURE_COMPLETED" if args.mtp_capture else "EXPERIMENT_006E_MTP_REBIND_COMPLETED" if args.mtp_rebind is not None else "EXPERIMENT_006D_PLE_DIRECT_COMPLETED" if args.ple_direct else "EXPERIMENT_006C_WIDE_FAST_COMPLETED" if fast else ("EXPERIMENT_006C_WIDE_REBIND_COMPLETED" if rebind else "EXPERIMENT_006C_WIDE_CAPTURE_COMPLETED") if wide else "EXPERIMENT_006C_PILOT_COMPLETED" if rebind else "EXPERIMENT_006B_SAMPLE_COMPLETED" if args.sample_image else "EXPERIMENT_006A_COMPLETED", flush=True)
 
 
 if __name__ == "__main__":
