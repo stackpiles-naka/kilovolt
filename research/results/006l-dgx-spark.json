@@ -1,0 +1,131 @@
+{
+  "experiment": "006l-postload-state-audit",
+  "date": "2026-12-12",
+  "code_revision": "c00f630ea00f79fd1bc2bccba7988ca6156f46a6",
+  "ci": {
+    "id": 48933638578,
+    "conclusion": "success"
+  },
+  "status": "completed",
+  "source_sha256": {
+    "comparison": "e7775579dfd35bcc4266b99773e535d19e22070d31b890ff04851a7d51b81b32",
+    "execution": "2bac5f2f6b4de2841b53dbffa8019c2229b95c67aa2ffe83cd9b1982a2d4f13a",
+    "source_plan": "c6044eb46316b793d437128674a0ad785265084f728e4605712b18a29fccd5f3",
+    "native_summary": "e13dbc776c4c358214396033ba4dd5ff8f880b60d3cdecb0251f7a84994187f4",
+    "native_server": "73451e3a2fc956fcb634e3722eb01b2017cffec97064f8d1d351b59bd7b8b908",
+    "native_target": "7748167de403723d1de919f0cca665fe264ba284147f8f4fa49941ab44bd0bf7",
+    "native_draft": "0a23e6b8550235668717ab389a8e5cd49b0650c43c6585e17f065a1000fe94a0",
+    "restore_summary": "d5f335d39b46e72a0e9d1656b949c3f46bbfe787d62d5da94679b76f10c472ca",
+    "restore_server": "efcb521beff7e81049aa12f67222816e59022ecfc1a6b0066a29e7f96a1319a2",
+    "restore_target": "98a578fc94f1ea2771c6f8866432a765a3ea19a74fa09cc6a2d660af8992c4da",
+    "restore_draft": "832507d38cdafa3e80dbb1f9697dc619f9d1d34f3db3e0ac50ceb11373cdcf55"
+  },
+  "state": {
+    "target": {
+      "slots": 1452,
+      "parameters": 1345,
+      "buffers": 47,
+      "attributes": 60,
+      "storages": 1302,
+      "storage_bytes": 59588431050,
+      "covered_bytes": 59588431050,
+      "unique_hashed_extent_bytes": 61106244810,
+      "modules": 1430,
+      "module_aliases": 19,
+      "opaque_observations": 19237,
+      "all_observed_rows_equal": true,
+      "native_seconds": 25.476421316037886,
+      "restore_seconds": 25.45555874099955
+    },
+    "draft": {
+      "slots": 42,
+      "parameters": 34,
+      "buffers": 8,
+      "attributes": 0,
+      "storages": 42,
+      "storage_bytes": 3214834952,
+      "covered_bytes": 3214834952,
+      "modules": 44,
+      "module_aliases": 1,
+      "opaque_observations": 591,
+      "all_observed_rows_equal": true,
+      "native_seconds": 1.3523896560072899,
+      "restore_seconds": 1.3525619989959523
+    }
+  },
+  "both": {
+    "kv_capacity": 5799936,
+    "slots": 11,
+    "context": 524288,
+    "kv_dtype": "fp4_e4m3_block16",
+    "smoke_requests": 14,
+    "process_swap_kib": 0,
+    "target_cuda_allocated": 39140939264,
+    "draft_cuda_allocated": 42087341568,
+    "checkpoint_guard": true
+  },
+  "native": {
+    "profiled_tokens": 5951168,
+    "budget_bytes": 39801655808,
+    "ready_s": 211.54641692899168,
+    "weight_s": 49.346131133963354,
+    "experiment_s": 279.08973685395904
+  },
+  "restore": {
+    "profiled_tokens": 5957888,
+    "budget_bytes": 39846644736,
+    "ready_s": 194.81106192502193,
+    "weight_s": 55.30267087201355,
+    "experiment_s": 360.088117006002,
+    "certification_s": 118.27102527499665,
+    "target_iterator_s": 29.428257897030562,
+    "draft_iterator_s": 8.539708603988402
+  },
+  "residual": {
+    "base_keys": 2583,
+    "base_bytes": 5936203514,
+    "mtp_ignored_keys": 1565,
+    "mtp_ignored_bytes": 912139776,
+    "non_mtp_keys": 1018,
+    "non_mtp_bytes": 5024063738,
+    "direct_metadata_candidates": 904,
+    "direct_metadata_candidate_bytes": 4478803936,
+    "gemma_refresh_excluded_keys": 40,
+    "gemma_refresh_excluded_bytes": 15360,
+    "pilot_candidate_keys": 864,
+    "pilot_candidate_bytes": 4478788576,
+    "minimum_remaining_keys_if_all_pass": 154,
+    "minimum_remaining_bytes_if_all_pass": 545275162,
+    "source_groups": {
+      "embedding_and_head": {
+        "keys": 2,
+        "bytes": 2034237440
+      },
+      "vision": {
+        "keys": 333,
+        "bytes": 893142496
+      },
+      "mtp": {
+        "keys": 1565,
+        "bytes": 912139776
+      },
+      "gdn_output": {
+        "keys": 30,
+        "bytes": 503316480
+      },
+      "qkv_source": {
+        "keys": 30,
+        "bytes": 377487360
+      },
+      "shared_expert": {
+        "keys": 120,
+        "bytes": 251658240
+      }
+    }
+  },
+  "limitations": [
+    "Both role manifests are exactly equal in all fields except summary timings; all observed storage bytes covered per role. Opaque counts match, contents not audited. Cross-role sharing and later runtime state not audited.",
+    "Target/draft/client summary objects match execution logs, aggregate matches log. Both passed full capacity and 14-request smoke. Audit perturbs timing; no speed comparison.",
+    "Residual candidate matching is metadata-only until source raw SHA and pre-load native descriptor checks; final observed state must match exact native evidence. GemmaRMSNorm refresh hook left native. MTP target skip is source-pinned. No production changes."
+  ]
+}

@@ -366,11 +366,29 @@ def omission_plan():
     return expected,size
 
 
+def residual_enabled():
+    return os.environ.get("KILOVOLT_RESIDUAL_IMAGE","0")=="1"
+
+
+def residual_module():
+    return runpy.run_path(str(PROBE/"residual_image.py"))
+
+
+def effective_omission_plan():
+    expected,size=omission_plan()
+    if residual_enabled():
+        names,n=residual_module()["extra_omission"]()
+        require(not expected&names,"residual omission overlaps existing image")
+        expected.update(names)
+        size+=n
+    return expected,size
+
+
 def make_filter(paths):
     wide = wide_module()
     require(len(paths) == 33 and all(Path(p).parent == Path("/weights") for p in paths),
             "unexpected source shard list")
-    expected,size=omission_plan()
+    expected,size=effective_omission_plan()
     reader=os.environ.get("KILOVOLT_SELECTIVE_READER","mmap")
     require(not ple_enabled() or reader=="mmap","PLE direct requires proven mmap selective reader")
     certificate=None
@@ -629,6 +647,11 @@ def prepare_target(model,weights):
     if io_stats is not None:
         binding["direct_io"]=io_stats
     sample["write_report"](REPORT/"binding.json",binding)
+    if residual_enabled():
+        require(os.environ.get("KILOVOLT_RESTORE_IO")=="direct4" and ple_enabled(),
+                "residual pilot requires full direct4 restore")
+        residual=residual_module()["restore"](model,sample)
+        sample["write_report"](REPORT/"residual-binding.json",residual)
     # Native _load_file filters before get_tensor for the exact subset.
     # PLE is restored into its original native pinned allocation and the
     # original loader receives its row views for loaded-shard accounting.
@@ -651,7 +674,7 @@ def verify_live(model,out):
     binding=json.loads((out/"binding.json").read_text())
     omission=json.loads((out/"omission.json").read_text())
     require(binding["status"]=="bound" and binding["index_sha256"]==INDEX_SHA256,"incomplete binding")
-    expected_keys,expected_bytes=omission_plan()
+    expected_keys,expected_bytes=effective_omission_plan()
     require(omission=={"omitted_keys":len(expected_keys),"omitted_checkpoint_bytes":expected_bytes},"incomplete omission")
     before=snapshot()
     started=time.perf_counter()

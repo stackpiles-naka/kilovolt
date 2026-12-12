@@ -224,7 +224,11 @@ def main():
                    help="006k: capacity-qualified H4R vs image restore serving comparison")
     p.add_argument("--state-audit",action="store_true",
                    help="006l: logical post-load state digest and residual source plan (no extended performance client)")
+    p.add_argument("--residual-image",type=pathlib.Path,
+                   help="006m: exact source-proven target residual image; requires full state audit")
     args = p.parse_args()
+    if args.residual_image is not None and (not args.state_audit or args.serving_compare!="restore"):
+        p.error("residual image pilot requires --serving-compare restore --state-audit")
     if args.state_audit and args.serving_compare is None:
         p.error("state audit requires --serving-compare")
     h4r=args.serving_compare=="h4r"
@@ -290,6 +294,8 @@ def main():
         status["experiment"]="006l-"+args.serving_compare
         experiment=status["experiment"]
         status["state_audit_enabled"]=True
+    if args.residual_image is not None:
+        experiment=status["experiment"]="006m-residual"
     cid = None
     experiment_start = time.monotonic()
     try:
@@ -321,6 +327,18 @@ def main():
         status.update(image=IMAGE, checkpoint_bytes=sum(x.stat().st_size for x in shards),
                       shard_count=len(shards), config_sha256=digest((weights / "config.json").read_bytes()))
         image_mounts = []
+        residual_manifest=residual_sha=residual_before=residual_root=None
+        if args.residual_image is not None:
+            from benchmarks import sglang_residual_image as residual
+            residual_root=args.residual_image.resolve(strict=True)
+            residual_manifest,residual_sha,residual_before=residual.validate_pack(residual_root,weights)
+            status["residual_image"]={k:residual_manifest[k] for k in (
+                "selected_keys","selected_bytes","remaining_keys","remaining_bytes")}
+            status["residual_image"].update(manifest_sha256=residual_sha,
+                ignored_keys=residual.IGNORED_KEYS,ignored_bytes=residual.IGNORED_BYTES)
+            image_mounts += ["--env","KILOVOLT_RESIDUAL_IMAGE=1",
+                             "--env","KILOVOLT_RESIDUAL_SHA256="+residual_sha,
+                             "--mount",f"type=bind,src={residual_root},dst=/kilovolt-residual,readonly"]
         status["restore_io"]=args.restore_io
         status["verify_workers"]=args.verify_workers
         cached=cache_identity=None
@@ -462,6 +480,10 @@ def main():
                     json.dumps(source,indent=2)+"\n")
                 image_mounts += ["--env","KILOVOLT_KV_BUDGET_TRACE="+args.kv_budget_trace]
             probe = pathlib.Path(__file__).with_name("sglang_mtp_image.py" if args.mtp_capture else "sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            if args.residual_image is not None:
+                payload=pathlib.Path(residual.__file__).read_bytes()
+                (probe_dir/"residual_image.py").write_bytes(payload)
+                status["residual_image_source_sha256"]=digest(payload)
             if args.state_audit:
                 from benchmarks import sglang_state_audit as state_audit
                 payload=pathlib.Path(state_audit.__file__).read_bytes()
@@ -604,6 +626,8 @@ def main():
                 print("KILOVOLT_COMPARISON_WARM_SCAN",json.dumps(pre_read),flush=True)
                 if available_gib()<105:
                     raise RuntimeError("insufficient host memory after comparison warm scan")
+            if residual_root is not None and residual.signatures(residual_root)!=residual_before:
+                raise RuntimeError("residual image changed before serving")
             t = time.monotonic()
             cid = docker(
                 "create", "--name", name, "--pull=never", "--gpus", "all",
@@ -728,13 +752,15 @@ def main():
                 if args.ple_direct:
                     ple=status["target"]["ple"]
                     cert=status["source_certification"]["ple_certification"]
+                    extra_keys=0 if residual_manifest is None else residual_manifest["selected_keys"]+residual.IGNORED_KEYS
+                    extra_bytes=0 if residual_manifest is None else residual_manifest["selected_bytes"]+residual.IGNORED_BYTES
                     if (ple["status"]!="verified" or not ple["pinned"] or
                         not ple["native_storage_identity_preserved"] or
                         ple["logical_bytes_verified"]!=ple["binding"]["logical_bytes"] or
                         ple["binding"]["source_bytes_read"]!=cert["source_bytes"] or
                         ple["binding"]["source_keys"]!=cert["source_keys"] or
-                        selective["omitted_keys"]!=61650+cert["source_keys"] or
-                        selective["omitted_checkpoint_bytes"]!=33739902720+cert["source_bytes"]):
+                        selective["omitted_keys"]!=61650+cert["source_keys"]+extra_keys or
+                        selective["omitted_checkpoint_bytes"]!=33739902720+cert["source_bytes"]+extra_bytes):
                         raise RuntimeError("PLE restore verification incomplete")
                 if args.restore_io=="direct4":
                     for metrics,size,n,edges in (
@@ -808,9 +834,21 @@ def main():
                                            for role in ("target","draft")}
                     if not h4r:
                         plan=json.loads((out/"residual-source-plan.json").read_text())
+                        expected_materialized=(plan["bytes"] if residual_manifest is None
+                                               else residual_manifest["remaining_bytes"])
                         if (plan["status"]!="completed" or plan["keys"]!=2583 or
-                            plan["bytes"]!=status["target"]["selective"]["materialized_bytes"]):
+                            plan["bytes"]!=5936203514 or
+                            expected_materialized!=status["target"]["selective"]["materialized_bytes"]):
                             raise RuntimeError("residual source plan incomplete")
+                        if residual_manifest is not None:
+                            if (sum(r["retained_keys"] for r in status["target"]["selective"]["shard_materialization"])
+                                !=residual_manifest["remaining_keys"]):
+                                raise RuntimeError("residual remaining key coverage")
+                            if residual.signatures(residual_root)!=residual_before:
+                                raise RuntimeError("residual image changed during serving")
+                            status["residual_image"]["stat_guard_passed"]=True
+                            status["residual_image"]["verification"]=residual.validate_final(
+                                residual_root,out,residual_manifest,residual_sha)
                         status["residual_source_plan"]={k:plan[k] for k in ("status","keys","bytes","scope")}
                 else:
                     comparison.validate(status["serving_comparison"])

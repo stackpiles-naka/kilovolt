@@ -114,3 +114,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006l: observed post-load state audit and residual source plan
 
 [006k results and audit protocol](../results/006k-dgx-spark.md). Four capacity-qualified starts; 11.69% lower combined weight timer and 6.75% lower readiness median, near-baseline measured throughput, two varying fixed-input probes. Compare role-local observed logical tensor bytes/alias metadata and enumerate retained target source extents before further image expansion. Audit-only timing; native capacity and selected-byte proof unchanged.
+
+### 006m: source-proven residual native-storage image
+
+[006l exact observed state and 006m protocol](../results/006l-dgx-spark.md). All 1,494 observed slots and 62.803 GB role-local storage equal. Build compact four-part private residual image for 864 metadata candidates (4.479 GB), prove source digest against 006l native data, retain rejected/fused/derived-loading inputs, skip pinned target MTP ignores, bind native destinations via existing direct4 workers. Require full original state comparison and full KV capacity in one diagnostic start before performance evaluation.
