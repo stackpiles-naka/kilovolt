@@ -19,6 +19,7 @@
 - [Experiment 006g-r2: verified certification reuse](006g-cert-reuse-r2-dgx-spark.md) · [curated JSON](006g-cert-reuse-r2-dgx-spark.json)
 - [Experiment 006h: exact real-payload I/O profile](006h-io-profile-dgx-spark.md) · [curated JSON](006h-io-profile-dgx-spark.json)
 - [Experiment 006i: verified parallel direct native restoration](006i-direct4-dgx-spark.md) · [curated JSON](006i-direct4-dgx-spark.json)
+- [Experiment 006j: initial attempt, capacity gate](006j-attempt-dgx-spark.md) · [curated JSON](006j-attempt-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 

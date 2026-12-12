@@ -1,0 +1,98 @@
+{
+  "experiment": "006j-verify4-attempt",
+  "date": "2026-12-12",
+  "code_revision": "42dd8c9c8891428da227d4ac48c401cc5177419b",
+  "ci": {
+    "id": 48906147966,
+    "conclusion": "success"
+  },
+  "status": "incomplete",
+  "reason": "serial cache-hit failed full KV capacity gate; parallel4 not started",
+  "source_sha256": {
+    "execution": "a473016b158ad805df5fc70d8b83909f02dcaa2b215bfcf9eec61af8d8d22ef7",
+    "seed": "7c9e3a325c11f1f7c93f0975b50a76900c5ca8969602b040ef9a6a1dc09ae78f",
+    "serial": "8aca06f43185252c09cfcd7fbeda0186fa4240170b75583199f7a7f45048360c"
+  },
+  "identity_sha256": "c824bcb4ef8b988ff61f4fb9ecf1b08bf9024e40bb18769ee7adf4807a04edae",
+  "input_files": 119,
+  "seed": {
+    "status": "completed",
+    "certificate_published": true,
+    "cache_mode": "miss",
+    "preflight_s": 110.29326834803214,
+    "wide_bind_s": 4.879933485004585,
+    "ple_bind_s": 3.213133413984906,
+    "wide_verify_s": 14.462885208020452,
+    "ple_verify_s": 8.238338586001191,
+    "draft_verify_s": 1.1926952750072815,
+    "weight_timer_s": 35.909348563000094,
+    "ready_s": 161.1798428670154,
+    "experiment_wall_s": 290.95533766498556,
+    "kv_tokens": 5799936,
+    "kv_gate": true,
+    "host_memavailable_after_target_kib": 60518076,
+    "host_memavailable_after_draft_kib": 57320168,
+    "host_cached_after_draft_kib": 76692332,
+    "driver_free_after_draft_bytes": 1428406272,
+    "batch_wall_s": 8.446038351976313
+  },
+  "serial": {
+    "status": "failed",
+    "error": "RuntimeError: certification-cache experiment failed full KV capacity gate",
+    "cache_mode": "hit",
+    "preflight_s": 0.7205858250381425,
+    "wide_bind_s": 4.756559625966474,
+    "ple_bind_s": 3.141432620002888,
+    "wide_verify_s": 14.179610733001027,
+    "ple_verify_s": 8.236179022002034,
+    "draft_verify_s": 0.7495890359859914,
+    "weight_timer_s": 34.432322128035594,
+    "ready_s": 158.36260905500967,
+    "experiment_wall_s": null,
+    "kv_tokens": 5765248,
+    "kv_gate": false,
+    "host_memavailable_after_target_kib": 60123320,
+    "host_memavailable_after_draft_kib": 56423124,
+    "host_cached_after_draft_kib": 32442720,
+    "driver_free_after_draft_bytes": 45815599104,
+    "batch_wall_s": 8.442320308997296
+  },
+  "parallel4": {
+    "status": "not_started"
+  },
+  "both": {
+    "verify_workers": 1,
+    "restore_io": "direct4",
+    "verified_wide_bytes": 33739904640,
+    "verified_ple_bytes": 20480458752,
+    "verified_draft_bytes": 805502976,
+    "wide_checksums": 280,
+    "ple_checksums": 128,
+    "target_allocated_reserved_inactive": [
+      39140939264,
+      39401291776,
+      260352512
+    ],
+    "draft_allocated_reserved_inactive": [
+      42087341568,
+      42240835584,
+      153494016
+    ],
+    "pinned_allocated_after_draft_bytes": 150994953,
+    "pinned_active_after_draft_bytes": 0,
+    "process_swap_kib": 0,
+    "checkpoint_stat_guard_passed": true,
+    "requests_completed": 14,
+    "concurrent_output_tokens": 704,
+    "context_length": 524288,
+    "max_running_requests": 11,
+    "kv_dtype": "fp4_e4m3_block16"
+  },
+  "limitations": [
+    "Both phases' target, draft and client objects exactly match execution log entries.",
+    "No parallel verification timing or safety result; failed serial capacity cannot be attributed to the new parallel verifier.",
+    "Identical final CUDA allocator and pinned allocator counters; MemAvailable differs by 897044 KiB after draft reclaim. This suggests host-memory availability variation but does not establish the precise capacity limiting calculation.",
+    "Server log needed for native KV allocation diagnosis if the failure repeats. Neither raise memory fraction nor relax the full-capacity gate.",
+    "No whole-model quality or warmed throughput equivalence claim."
+  ]
+}

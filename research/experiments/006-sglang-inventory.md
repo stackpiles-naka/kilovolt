@@ -90,3 +90,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ## 006j parallel live verification
 
 [006i measurements and 006j protocol](../results/006i-direct4-dgx-spark.md). Seed a new certificate with `--restore-io direct4` (full source proof on miss), compare cache hits with `--verify-workers 1` and `--verify-workers 4`. The latter preserves every live SHA256/metadata check and uses four bounded GPU readback buffers and PLE CPU hash workers. MTP unchanged; actual GPU validation pending. No model data or serving settings changed.
+
+### 006j-r2: resume after serial capacity gate
+
+[Initial attempt and retry protocol](../results/006j-attempt-dgx-spark.md). Seed passed; serial cache hit verified selected bytes but failed strict capacity (5,765,248 rather than 5,799,936); parallel4 did not start. Reuse the completed certificate on the exact tested runtime revision. Run both comparison arms independently, retain exit status and server log, keep all gates. No code change pending the actual parallel test or a repeated native capacity shortfall.
