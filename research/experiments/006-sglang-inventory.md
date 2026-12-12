@@ -86,3 +86,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ## 006i live parallel direct restore
 
 [006h measurements and 006i protocol](../results/006h-io-profile-dgx-spark.md). Seed a new certificate on this revision, then compare cache-hit legacy and `--restore-io direct4` using the 006g harness. No changes to MTP, final verification or serving configuration. All direct/edge byte counts and full KV capacity must pass. First GPU integration pending.
+
+## 006j parallel live verification
+
+[006i measurements and 006j protocol](../results/006i-direct4-dgx-spark.md). Seed a new certificate with `--restore-io direct4` (full source proof on miss), compare cache hits with `--verify-workers 1` and `--verify-workers 4`. The latter preserves every live SHA256/metadata check and uses four bounded GPU readback buffers and PLE CPU hash workers. MTP unchanged; actual GPU validation pending. No model data or serving settings changed.

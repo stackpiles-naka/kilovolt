@@ -1,0 +1,139 @@
+{
+  "experiment": "006i-direct4",
+  "date": "2026-12-12",
+  "code_revision": "ddfd85553c6fae8648c02d342f523d149f201afe",
+  "status": "completed",
+  "source_sha256": {
+    "execution": "68213fc5f180d8a340e0b567fcadcbdf42f4261bbb2cebc0d9b87e2327df4d79",
+    "seed": "ea098ce407645ed890fbc1f4449e11d4cecad845b8f48555c7e45d34b0141fc8",
+    "legacy": "9d8c63265f0dce0ecd0f81bf00793f3773170c10a7bed241aeab98d9cd774f2e",
+    "direct4": "21a5962e0c551efbff4e04f8f8d277005cfe959dc0b3c0c7a757dd7c58e3101b"
+  },
+  "image": "sha256:562da78087e2b2cdd20e57c8129f716f312e404481d5f961564d5b9bbe3f93ec",
+  "index_sha256": "581b2f89c4b1d9150e3331db0814257242c8b98817facd8c7f6ef9e7df64344d",
+  "input_identity_sha256": "74990bfbe9b98710faa0df7683e223b515c43bb15bbd48bc8f72e5b5420f632a",
+  "both_verified_bytes": 55025866368,
+  "seed": {
+    "preflight_s": 87.69582530501066,
+    "wide_bind_s": 60.53471198200714,
+    "wide_reclaim_s": 11.334202344994992,
+    "ple_restore_s": 15.165319474006537,
+    "wide_verify_s": 14.46620168897789,
+    "ple_verify_s": 8.227280445978977,
+    "draft_verify_s": 1.1445762100047432,
+    "load_weight_s": 105.79163594602142,
+    "ready_s": 264.4334587879712,
+    "experiment_wall_s": 373.0545631410205,
+    "batch_wall_s": 8.656020694994368,
+    "vm_swap_target_kib": 362688
+  },
+  "legacy": {
+    "preflight_s": 0.7424537230399437,
+    "wide_bind_s": 32.65068705502199,
+    "wide_read_sum_s": 31.473997838969808,
+    "wide_reclaim_s": 0.2769088150234893,
+    "ple_restore_s": 26.807056111982092,
+    "ple_read_sum_s": 17.931339969451074,
+    "ple_hash_sum_s": 8.835063134960365,
+    "wide_verify_s": 14.23823335004272,
+    "ple_verify_s": 8.224279051006306,
+    "draft_verify_s": 1.2067677690065466,
+    "target_iterator_s": 23.251176655991003,
+    "draft_iterator_s": 1.3041971630300395,
+    "draft_bind_s": 0.6786330519826151,
+    "load_weight_s": 92.52652372902958,
+    "ready_s": 221.3171224060352,
+    "experiment_wall_s": 241.41206668200903,
+    "kv_allocate_s": 4.1084684320376255,
+    "graph_s": [
+      41.967675897991285,
+      2.8801986759644933,
+      0.47011891298461705
+    ],
+    "batch_wall_s": 8.517793492006604,
+    "cache_before_bind_kib": 32924704,
+    "cache_after_bind_kib": 66004980,
+    "cache_target_final_kib": 75094316,
+    "driver_free_target_final_bytes": 6599561216,
+    "vm_swap_target_kib": 0
+  },
+  "direct4": {
+    "preflight_s": 0.750509868026711,
+    "wide_bind_s": 4.79918957001064,
+    "wide_reclaim_s": 0.2754619379993528,
+    "wide_direct_io": {
+      "bytes": 33739904640,
+      "direct_bytes": 33739407360,
+      "buffered_bytes": 497280,
+      "checksums": 280,
+      "file_read_s": 2.919095034711063,
+      "sha256_s": 13.60625790670747,
+      "copy_s": 0.6544395097880624,
+      "elapsed_seconds": 4.519417055998929
+    },
+    "ple_restore_s": 3.1677614810178056,
+    "ple_direct_io": {
+      "bytes": 20480458752,
+      "direct_bytes": 20479918080,
+      "buffered_bytes": 540672,
+      "checksums": 128,
+      "file_read_s": 2.2271233283681795,
+      "sha256_s": 8.282651943096425,
+      "copy_s": 0.742226418980863,
+      "elapsed_seconds": 3.165704888990149
+    },
+    "wide_verify_s": 14.175155793025624,
+    "ple_verify_s": 8.228835442045238,
+    "draft_verify_s": 0.7979924510000274,
+    "target_iterator_s": 21.376797169970814,
+    "draft_iterator_s": 1.2654733349918388,
+    "draft_bind_s": 0.29977398295886815,
+    "load_weight_s": 38.6222286419943,
+    "ready_s": 164.16842058399925,
+    "experiment_wall_s": 184.9843173570116,
+    "kv_allocate_s": 3.290404093975667,
+    "graph_s": [
+      40.51164122699993,
+      2.7263623279868625,
+      0.48493940802291036
+    ],
+    "batch_wall_s": 9.026915442023892,
+    "cache_before_bind_kib": 30751092,
+    "cache_after_bind_kib": 30882956,
+    "cache_target_final_kib": 31059340,
+    "driver_free_target_final_bytes": 51468775424,
+    "vm_swap_target_kib": 0
+  },
+  "all": {
+    "target_cuda_allocated_reserved_inactive": [
+      39140939264,
+      39401291776,
+      260352512
+    ],
+    "draft_cuda_allocated_reserved_inactive": [
+      42087341568,
+      42240835584,
+      153494016
+    ],
+    "input_stat_guard_passed": true,
+    "checkpoint_stat_guard_passed": true,
+    "kv_capacity_gate": true,
+    "kv_tokens": 5799936,
+    "context_length": 524288,
+    "max_running_requests": 11,
+    "kv_dtype": "fp4_e4m3_block16",
+    "requests_completed": 14,
+    "concurrent_output_tokens": 704
+  },
+  "quality_probe_token_sequence_equality": {
+    "seed_vs_legacy": "1/3",
+    "direct4_vs_legacy": "2/3"
+  },
+  "limitations": [
+    "All three target/draft/client records agree exactly with the corresponding execution log entries.",
+    "Three ordered starts, one per condition; no matched cache repetitions. 005g H4R historical median only.",
+    "All three probes truncated at 64 tokens; greedy output token sequences differ even between two legacy runs. No quality or throughput equivalence claim.",
+    "Logical O_DIRECT counts not independently measured device traffic; Cached includes shmem. Worker durations overlap.",
+    "55.026 GB selected verification; remaining weights and runtime state not fully verified. Production unchanged."
+  ]
+}

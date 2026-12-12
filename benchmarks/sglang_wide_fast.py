@@ -655,22 +655,29 @@ def verify_live(model,out):
     require(omission=={"omitted_keys":len(expected_keys),"omitted_checkpoint_bytes":expected_bytes},"incomplete omission")
     before=snapshot()
     started=time.perf_counter()
-    stage=torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
-    seen=set()
-    results=[]
-    for i,layer in enumerate(layers):
-        _,expected=wide["manifest_for"](index,i,sample)
-        t=time.perf_counter()
-        actual,raw=wide["describe"](sample,layer,i,seen)
-        actual["source_proof"]=expected["source_proof"]
-        # Verify actual device bytes once, after all native weight postprocess.
-        # Source proof was performed in the separate preflight container.
-        wide["stream_blocks"](sample,actual,raw,stage)
-        require(actual==expected,"live model storage bytes/metadata mismatch: layer "+str(i))
-        results.append({"layer":i,"verified_bytes":actual["payload_bytes"],
-                        "seconds":time.perf_counter()-t})
-        del actual,raw
-    del stage
+    workers=int(os.environ.get("KILOVOLT_VERIFY_WORKERS","1"))
+    require(workers in (1,4),"unsupported verification worker count")
+    verify_metrics=None
+    if workers==4:
+        parallel=runpy.run_path(str(PROBE/"parallel_verify.py"))
+        results,verify_metrics=parallel["verify_wide"](layers,index,wide,sample)
+    else:
+        stage=torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
+        seen=set()
+        results=[]
+        for i,layer in enumerate(layers):
+            _,expected=wide["manifest_for"](index,i,sample)
+            t=time.perf_counter()
+            actual,raw=wide["describe"](sample,layer,i,seen)
+            actual["source_proof"]=expected["source_proof"]
+            # Verify actual device bytes once, after all native weight postprocess.
+            # Source proof was performed in the separate preflight container.
+            wide["stream_blocks"](sample,actual,raw,stage)
+            require(actual==expected,"live model storage bytes/metadata mismatch: layer "+str(i))
+            results.append({"layer":i,"verified_bytes":actual["payload_bytes"],
+                            "seconds":time.perf_counter()-t})
+            del actual,raw
+        del stage
     verify_seconds=time.perf_counter()-started
     ple_result=ple_module()["verify"](model,globals()) if ple_enabled() else None
     after=snapshot()
@@ -682,6 +689,7 @@ def verify_live(model,out):
             "binding":binding,"omission":omission,
             "selective":json.loads((out/"selective.json").read_text()),
             "verification_seconds":verify_seconds,"layers":results,
+            "verification_workers":workers,"parallel_verification":verify_metrics,
             "memory_before_verification":before,"memory_after_verification":after,
             "reclaim":trim,"memory_after_reclaim":snapshot(),
             "scope":"one final live SHA256 readback; no checkpoint reread in startup verification"}

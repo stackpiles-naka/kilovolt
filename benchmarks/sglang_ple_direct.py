@@ -296,6 +296,9 @@ def verify(model,fast):
             binding["source_keys"]==split,"invalid PLE binding record")
     started=time.perf_counter()
     verified=0
+    workers=int(os.environ.get("KILOVOLT_VERIFY_WORKERS","1"))
+    require(workers in (1,4),"unsupported verification worker count")
+    jobs=[]
     for e,(start,count),row in zip(cert["entries"],plan,binding["rows"],strict=True):
         require(row["index"]==e["index"] and row["row_start"]==start and
                 row["rows"]==count and row["logical_bytes"]==count*WIDTH and
@@ -303,13 +306,31 @@ def verify(model,fast):
         if e["nbytes"]==count*WIDTH:
             require(row["sha256"]==e["sha256"],"PLE source/region digest mismatch")
         data=byte_memory(weight,start,count)
-        require(hashlib.sha256(data).hexdigest()==row["sha256"],
-                "PLE live logical bytes differ: "+str(e["index"]))
-        verified+=len(data)
+        if workers==4:
+            jobs.append((data,row["sha256"]))
+        else:
+            require(hashlib.sha256(data).hexdigest()==row["sha256"],
+                    "PLE live logical bytes differ: "+str(e["index"]))
+            verified+=len(data)
         del data
+    metrics=None
+    if workers==4:
+        parallel=runpy.run_path("/kilovolt-probe/parallel_verify.py")
+        results=parallel["verify_regions"](jobs)
+        verified=sum(r["verified_bytes"] for r in results)
+        require(len(results)==split and
+                all(r["sha256"]==row["sha256"] for r,row in zip(results,binding["rows"],strict=True)),
+                "incomplete PLE live checksum results")
+        metrics={"strategy":"parallel4","workers":workers,"verified_bytes":verified,
+                 "checksums":len(results),"staging_limit_bytes":0,
+                 "worker_seconds_sum":sum(r["seconds"] for r in results),
+                 "elapsed_seconds":time.perf_counter()-started}
+        print("KILOVOLT_VERIFY_PLE",metrics,flush=True)
+        del jobs,results
     require(verified==logical*WIDTH,"incomplete PLE live verification")
     del emb._kilovolt_ple_identity
     return {"status":"verified","logical_bytes_verified":verified,
             "verification_seconds":time.perf_counter()-started,
+            "verification_workers":workers,"parallel_verification":metrics,
             "pinned":True,"native_storage_identity_preserved":True,
             "binding":binding}

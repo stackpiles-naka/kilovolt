@@ -43,3 +43,5 @@ After Experiment 001, an exploratory <=2 s weight-restore target was set for thi
 [006g-r2 certification reuse](research/results/006g-cert-reuse-r2-dgx-spark.md) completed: preflight 84.58 to 0.73 s, both full capacity and selected-byte verification. Next 006h: real-extent buffered/direct I/O profile; then optimize measured restore paths and complete remaining coverage.
 
 [006h I/O profile](research/results/006h-io-profile-dgx-spark.md) passed all eight CPU-only cases; direct4 7.94 GB/s wide, 6.92 GB/s PLE with minimal new cache. Next 006i live integration with native destination writes, unchanged validation and capacity gates.
+
+[006i direct4 live integration](research/results/006i-direct4-dgx-spark.md) passed: 38.62 s weight timer, 164.17 s ready, all selected bytes and full KV capacity. First run below historical H4R medians; comparative repeats pending. Next 006j: parallel full live verification, then residual coverage and performance/quality gates.
