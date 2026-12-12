@@ -21,6 +21,7 @@
 - [Experiment 006i: verified parallel direct native restoration](006i-direct4-dgx-spark.md) · [curated JSON](006i-direct4-dgx-spark.json)
 - [Experiment 006j: initial attempt, capacity gate](006j-attempt-dgx-spark.md) · [curated JSON](006j-attempt-dgx-spark.json)
 - [Experiment 006j-r2: parallel verification and capacity shortfall](006j-r2-dgx-spark.md) · [curated JSON](006j-r2-dgx-spark.json)
+- [Experiment 006j-r3: staging reuse and remaining native capacity issue](006j-r3-dgx-spark.md) · [curated JSON](006j-r3-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 

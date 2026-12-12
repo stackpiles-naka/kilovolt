@@ -98,3 +98,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006j-r3: reuse readback allocation size class
 
 [006j-r2 measurements and protocol](../results/006j-r2-dgx-spark.md). All parallel live hashes passed, target verification 22.38 to 5.71 s. Native profiler allocated 5,793,024 instead of 5,799,936. Reuse direct4 aligned staging allocation class in both verification modes; record actual cache growth. Inspect exact installed sizing source in a read-only CPU-only container. Reseed certificate due to runtime code change. No capacity override or inference change.
+
+### 006j-r4: source-only KV sizing diagnosis
+
+[006j-r3 measurements and diagnostic protocol](../results/006j-r3-dgx-spark.md). Staging cache growth zero in every trial; both cache-hit arms still failed native full-capacity gate. Inspect actual installed sizing source with the revised independent AST scanner and retain the old partial source report if available. No model startup, runtime code change, new certificate, or capacity override.

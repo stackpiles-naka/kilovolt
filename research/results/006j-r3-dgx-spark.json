@@ -1,0 +1,147 @@
+{
+  "experiment": "006j-r3-staging-reuse",
+  "date": "2026-12-12",
+  "code_revision": "6542d4ff5b1c2a7ddcbb741c2103ca5eb9995e87",
+  "ci": {
+    "id": 48914030997,
+    "conclusion": "success"
+  },
+  "status": "partial",
+  "reason": "zero verification staging cache growth in all three phases; seed full capacity, both cache hits rejected by native capacity gate; read-only source scan exited 2, report not supplied",
+  "source_sha256": {
+    "execution": "54ca9c2f880651e77feeb0897d92af7560c1b8562433b57827e82b75f202a994",
+    "seed": "0bd696a485f803155bd3b7b6c7bc5053636767ac783579bb62d33ca097483282",
+    "parallel4": "4ef9916255f1a4ce99bb1a2350316015d4940f0b439bc2da71d63cb243c1e93c",
+    "serial": "50ddabb572da18e87a038266fa38ae057e82a53f230c24cc8f74197175cc743c",
+    "seed_server": "980dd0fdd0fe6f7b4afeece7972aa3b35327c5ac97236bae399b79ac6a397aba",
+    "parallel4_server": "5b8625bb738f5a2a812e5ef45e91d7837503f305f5039631b646e98c502fc0ae",
+    "serial_server": "55d6e8683bdaf96f8c25023ee33852bb888262995760992d718477bd84e1b137"
+  },
+  "identity_sha256": "30b7ad9fa6fc14cf36f2ee5ca63dad908031a4c16037bfff898f01a5e8f25226",
+  "source_inspection": {
+    "exit": 2,
+    "report_received": false
+  },
+  "seed": {
+    "status": "completed",
+    "exit": 0,
+    "cache_mode": "miss",
+    "certificate_published": true,
+    "preflight_s": 86.86383218702395,
+    "wide_bind_s": 4.908885988988914,
+    "ple_bind_s": 3.1517999909701757,
+    "wide_verify_s": 14.165162356977817,
+    "ple_verify_s": 8.237457135983277,
+    "draft_verify_s": 0.8922408859943971,
+    "weight_timer_s": 39.9712307540467,
+    "ready_s": 169.65122312196763,
+    "experiment_wall_s": 277.85863841796527,
+    "kv_tokens": 5799936,
+    "kv_gate": true,
+    "target_iterator_s": 21.330919488042127,
+    "draft_iterator_s": 1.2209799499833025,
+    "batch_wall_s": 10.153866562002804,
+    "host_memavailable_start_kib": 124290716,
+    "host_memavailable_after_target_kib": 60803492,
+    "host_memavailable_after_draft_kib": 57303532,
+    "cuda_free_after_draft_bytes": 1399439360,
+    "draft_weight_end_avail_engine_gb": 54.63,
+    "graph_s": [
+      43.33686347102048,
+      2.7875669299974106,
+      0.48332039499655366
+    ]
+  },
+  "parallel4": {
+    "status": "failed",
+    "exit": 1,
+    "cache_mode": "hit",
+    "preflight_s": 0.7272222469910048,
+    "wide_bind_s": 4.779508617997635,
+    "ple_bind_s": 3.1561398479971103,
+    "wide_verify_s": 3.6353649530210532,
+    "ple_verify_s": 2.0638338340213522,
+    "draft_verify_s": 1.1931413499987684,
+    "weight_timer_s": 38.78430487902369,
+    "ready_s": 148.99299549194984,
+    "kv_tokens": 5785600,
+    "profiled_tokens": 5785600,
+    "kv_gate": false,
+    "target_iterator_s": 21.854482220020145,
+    "draft_iterator_s": 1.0340593539876863,
+    "batch_wall_s": 8.942050819983706,
+    "host_memavailable_start_kib": 124174660,
+    "host_memavailable_after_target_kib": 60222020,
+    "host_memavailable_after_draft_kib": 56559264,
+    "cuda_free_after_draft_bytes": 45386022912,
+    "draft_weight_end_avail_engine_gb": 53.86,
+    "graph_s": [
+      41.531900351983495,
+      2.7737635759986006,
+      0.4815699799801223
+    ]
+  },
+  "serial": {
+    "status": "failed",
+    "exit": 1,
+    "cache_mode": "hit",
+    "preflight_s": 0.7618792119901627,
+    "wide_bind_s": 4.778589643014129,
+    "ple_bind_s": 3.151998261047993,
+    "wide_verify_s": 14.165587471972685,
+    "ple_verify_s": 8.231502677954268,
+    "draft_verify_s": 0.815669989970047,
+    "weight_timer_s": 35.56211874395376,
+    "ready_s": 161.31587430700893,
+    "kv_tokens": 5773696,
+    "profiled_tokens": 5773696,
+    "kv_gate": false,
+    "target_iterator_s": 18.134180017979816,
+    "draft_iterator_s": 1.2634807330323383,
+    "batch_wall_s": 9.009057979041245,
+    "host_memavailable_start_kib": 123843716,
+    "host_memavailable_after_target_kib": 60081584,
+    "host_memavailable_after_draft_kib": 56444812,
+    "cuda_free_after_draft_bytes": 46956171264,
+    "draft_weight_end_avail_engine_gb": 53.85,
+    "graph_s": [
+      41.434832805010956,
+      2.693626206018962,
+      0.44923563301563263
+    ]
+  },
+  "all": {
+    "verified_selected_bytes": 55025866368,
+    "wide_checksums": 280,
+    "ple_checksums": 128,
+    "draft_source_checks": 1536,
+    "target_cuda_allocated_reserved_inactive": [
+      39140939264,
+      39401291776,
+      260352512
+    ],
+    "draft_cuda_allocated_reserved_inactive": [
+      42087341568,
+      42240835584,
+      153494016
+    ],
+    "pinned_cache_before_after_target_bytes": 134217737,
+    "pinned_cache_after_draft_bytes": 150994953,
+    "pinned_cache_growth_verification_bytes": 0,
+    "pinned_active_after_draft_bytes": 0,
+    "process_swap_kib": 0,
+    "checkpoint_stat_guard_passed": true,
+    "requests_completed": 14,
+    "concurrent_output_tokens": 704,
+    "max_running_requests": 11,
+    "context_length": 524288,
+    "kv_dtype": "fp4_e4m3_block16"
+  },
+  "limitations": [
+    "All three target/draft/client objects exactly equal the execution log records; native server capacity and rounded timers agree.",
+    "Both cache-hit arms failed; no capacity-qualified parallel result. Staging reuse succeeded; it is not sufficient to stabilize KV capacity.",
+    "Native capacity clamps are explicit; exact profiling formula and cause of the remaining host availability variation are not established.",
+    "Source inspection exit 2; original report was not among supplied files. Do not infer the missing marker or error.",
+    "One ordered trial per arm, differing cache/memory conditions; no quality or throughput equivalence claim. No production changes."
+  ]
+}
