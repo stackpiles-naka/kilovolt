@@ -226,7 +226,13 @@ def main():
                    help="006l: logical post-load state digest and residual source plan (no extended performance client)")
     p.add_argument("--residual-image",type=pathlib.Path,
                    help="006m/006n: exact source-proven target residual image; unaudited diagnostic runs require the qualified 006m pack")
+    p.add_argument("--quality-diagnostics",action="store_true",
+                   help="006o: repeated fixed-input and identical 11-way diagnostic requests after full-state audit")
     args = p.parse_args()
+    if args.quality_diagnostics and (not args.state_audit or args.serving_compare!="restore"):
+        p.error("quality diagnostics requires --serving-compare restore --state-audit")
+    if args.quality_diagnostics and args.residual_image is not None and not args.require_certification_cache_hit:
+        p.error("residual quality diagnostics requires a certified cache hit")
     if args.residual_image is not None and args.serving_compare!="restore":
         p.error("residual image requires --serving-compare restore")
     if args.residual_image is not None and not args.state_audit and not args.require_certification_cache_hit:
@@ -298,6 +304,9 @@ def main():
         status["state_audit_enabled"]=True
     if args.residual_image is not None:
         experiment=status["experiment"]="006m-residual" if args.state_audit else "006n-residual"
+    if args.quality_diagnostics:
+        from benchmarks import sglang_quality_diagnostics as quality
+        experiment=status["experiment"]="006o-"+("residual" if args.residual_image is not None else "baseline")
     cid = None
     experiment_start = time.monotonic()
     try:
@@ -334,7 +343,7 @@ def main():
             from benchmarks import sglang_residual_image as residual
             residual_root=args.residual_image.resolve(strict=True)
             residual_manifest,residual_sha,residual_before=residual.validate_pack(residual_root,weights)
-            if not args.state_audit:
+            if not args.state_audit or args.quality_diagnostics:
                 residual.qualified(residual_manifest,residual_sha)
             status["residual_image"]={k:residual_manifest[k] for k in (
                 "selected_keys","selected_bytes","remaining_keys","remaining_bytes")}
@@ -503,6 +512,10 @@ def main():
                 status["serving_comparison_sha256"]=digest(payload)
                 if h4r:
                     probe=pathlib.Path(comparison.__file__)
+            if args.quality_diagnostics:
+                payload=pathlib.Path(quality.__file__).read_bytes()
+                (probe_dir/"quality_diagnostics.py").write_bytes(payload)
+                status["quality_diagnostics_sha256"]=digest(payload)
             if wide:
                 pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
                 (probe_dir / "sample_rebind.py").write_bytes(pilot.read_bytes())
@@ -699,6 +712,19 @@ def main():
                         status["serving_comparison"]=report
                         (out/"serving-comparison.json").write_text(json.dumps(report,indent=2)+"\n")
                         print("KILOVOLT_SERVING_COMPARISON_COMPLETE",flush=True)
+                    if args.quality_diagnostics and result["kv_capacity_gate"]:
+                        print("KILOVOLT_QUALITY_DIAGNOSTICS_BEGIN",flush=True)
+                        log=docker("exec",cid,"python3","-u","/kilovolt-probe/quality_diagnostics.py",
+                                   timeout=args.timeout)
+                        (out/"quality-diagnostics.log").write_text(log+"\n")
+                        lines=[x for x in log.splitlines() if x.startswith(quality.PREFIX)]
+                        if len(lines)!=1:
+                            raise RuntimeError("missing quality diagnostic result")
+                        report=json.loads(lines[0][len(quality.PREFIX):])
+                        status["quality_diagnostics"]=report
+                        (out/"quality-diagnostics.json").write_text(json.dumps(report,indent=2)+"\n")
+                        quality.validate(report)
+                        print("KILOVOLT_QUALITY_DIAGNOSTICS_COMPLETE",flush=True)
             finally:
                 # Stop only our own container. Capture is intentionally not a
                 # ready-server test; downstream initialization may have begun.

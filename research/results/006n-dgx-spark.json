@@ -1,0 +1,165 @@
+{
+  "experiment": "006n-qualified-residual",
+  "date": "2026-12-12",
+  "code_revision": "fa14d319519865eccd6e8ca01d491ea288c511ef",
+  "ci": {
+    "id": 48958787166,
+    "conclusion": "success"
+  },
+  "status": "completed",
+  "quality_equivalence_established": false,
+  "throughput_equivalence_established": false,
+  "source_sha256": {
+    "comparison": "22898be605441bb5b1907bca7249d69ab5206693e8427038cc5d5234bd0fc692",
+    "execution": "12b7cd7c538545c471e475bb72d58786053521d158b808e6379a3ab1bdebda02",
+    "baseline1": {
+      "summary": "eac9252aaaf1f3f96acc80e16983d619f8bfc913b5bfe946a03356de55f58ffb",
+      "server": "5f952f8a22a35f61defa74a6d75cd519cdff26ff0a903696b31f4cd7dec342f1",
+      "serving": "a01537506456423734590ffebeb6f7894f71253aba3bce052126a7b8b00706"
+    },
+    "residual1": {
+      "summary": "4e56c02bf68493f86d4ae1d916756b8def7a6607f3ba3d48243ebe53bc46483d",
+      "server": "cc049ec03e8a664f562aed8e746d7e47f068a10b590ea047c3c5787c95e2d04b",
+      "serving": "76fa9bf8806433c93a92f2b8ffc3de990145647b0fa82b634472b803831c01b8",
+      "binding": "b3049a0f91911f64244c5ef4c34bf9d9d69ec309fd135b1f2ec6ba868c52cbea",
+      "live": "fbf970d7750d00191e80c425564e1ab49f4a0b165fc0bddeba8d3c437ce67528"
+    },
+    "residual2": {
+      "summary": "e8998511eec9c68cdb48e9d295bb19a8a5336d5adb3c4efe457bc2e9198a84e4",
+      "server": "90b4b630403325845d75cfa7c0c4334159849ff6de8b465dbe0c95ba44153574",
+      "serving": "ba2e4ca13cecdd6e43ca51a77f2de78967cdcbfa316dece4c5e28c10c0e61ddc",
+      "binding": "a24e7a2432f7943414d5a58d284c723cd650472ecd82bb4d4abddfb45c203c60",
+      "live": "0eea7346cd62126e33269d635b06da2a28b2babe8a2b4e7708a0b43d9f7a5d9e"
+    },
+    "baseline2": {
+      "summary": "4ba88e7d51e6cf484b6882191796d81d93fdabf99745e7f58f9bb65ef65f7c58",
+      "server": "925927ccd7c0272e6500ef0f7c0518d38c37393ec50159f149ca10ff511c6402",
+      "serving": "07631f5cae9044ffba9e973f9bae4702212a0a90b27f6d44f8965daa0fed6c89"
+    }
+  },
+  "runs": {
+    "baseline1": {
+      "ready": 168.6642744509736,
+      "weight": 55.76243747898843,
+      "graph": 42.87159865000285,
+      "kv_alloc": 4.296088852046523,
+      "target_iterator": 29.433921781019308,
+      "draft_iterator": 8.54827358998591,
+      "cert": "miss",
+      "cert_seconds": 107.13261898898054,
+      "warm_scan": 26.54388548602583,
+      "experiment": 408.2068794859806,
+      "single": 60.08144665270542,
+      "parallel11": 280.7984897453773,
+      "long": 25.724745667015668,
+      "profiled_capacity": 5989184,
+      "budget_bytes": 40055714816,
+      "smoke_wall": 8.771147299965378,
+      "first_graph_tier": 35.52
+    },
+    "residual1": {
+      "ready": 135.85761743300827,
+      "weight": 23.365967006015126,
+      "graph": 42.15151438798057,
+      "kv_alloc": 4.3936071890057065,
+      "target_iterator": 4.202528627007268,
+      "draft_iterator": 1.4681446779868565,
+      "cert": "hit",
+      "cert_seconds": 1.0005109520279802,
+      "warm_scan": 63.71041142503964,
+      "experiment": 314.69666398101253,
+      "single": 59.806159452770096,
+      "parallel11": 237.28133846810104,
+      "long": 27.54913438198855,
+      "residual_restore": 0.7945787800126709,
+      "residual_live": 0.49162424000678584,
+      "profiled_capacity": 6001280,
+      "budget_bytes": 40136900608,
+      "smoke_wall": 8.974285767995752,
+      "first_graph_tier": 34.9
+    },
+    "residual2": {
+      "ready": 135.03970459802076,
+      "weight": 22.492875651980285,
+      "graph": 42.559640149003826,
+      "kv_alloc": 4.125495055981446,
+      "target_iterator": 4.002436121983919,
+      "draft_iterator": 1.536241913039703,
+      "cert": "hit",
+      "cert_seconds": 1.0321824970305897,
+      "warm_scan": 65.12447021802654,
+      "experiment": 312.19628094503423,
+      "single": 62.075024064494855,
+      "parallel11": 244.62663104062437,
+      "long": 26.26058437395841,
+      "residual_restore": 0.8037118439679034,
+      "residual_live": 0.4898363489774056,
+      "profiled_capacity": 5996096,
+      "budget_bytes": 40101904896,
+      "smoke_wall": 8.722551317012403,
+      "first_graph_tier": 35.26
+    },
+    "baseline2": {
+      "ready": 145.82665141602047,
+      "weight": 35.3907949939603,
+      "graph": 42.15375106094871,
+      "kv_alloc": 3.934899833984673,
+      "target_iterator": 17.49568074196577,
+      "draft_iterator": 1.5258686110028066,
+      "cert": "hit",
+      "cert_seconds": 1.0441444179741666,
+      "warm_scan": 64.57388191099744,
+      "experiment": 316.4894970569876,
+      "single": 61.88959776568304,
+      "parallel11": 264.71848036084475,
+      "long": 25.332242779026274,
+      "profiled_capacity": 5995136,
+      "budget_bytes": 40095518208,
+      "smoke_wall": 8.752290898992214,
+      "first_graph_tier": 35.03
+    }
+  },
+  "common": {
+    "kv_capacity": 5799936,
+    "slots": 11,
+    "context": 524288,
+    "kv_dtype": "fp4_e4m3_block16",
+    "smoke_requests_per_start": 14,
+    "serving_requests_per_start": 71,
+    "target_allocated": 39140939264,
+    "draft_allocated": 42087341568,
+    "process_swap_kib": 0,
+    "staging_growth_bytes": 0,
+    "certificate_identity": "6ad1444f332425a51979caf57dab838141eb6682c428041eba30a5093266af07",
+    "tilelang_race_warnings_per_start": 4
+  },
+  "quality": {
+    "scored_tokens": 254,
+    "all_four_exact_tokens": 229,
+    "affected_probe_indices": [
+      1,
+      10
+    ],
+    "greedy_disagreement_index": 1,
+    "baseline_greedy": [
+      73478,
+      73478
+    ],
+    "residual_greedy": [
+      271,
+      271
+    ],
+    "cross_arm_greedy_matches": 11,
+    "cross_arm_mean_abs_range": [
+      0.009183872672619196,
+      0.015856868963263285
+    ],
+    "baseline_pair_mean_abs": 0.018391196832324812,
+    "residual_pair_mean_abs": 0.007052323087045234
+  },
+  "limitations": [
+    "Summary target/draft/client and standalone serving/binding/live objects match execution or summary; aggregate matches execution.",
+    "All restored-byte gates pass. No full-state audit in 006n, relies on exact 006m qualification. Observed greedy arm association is not proof of a weight defect or accuracy loss. Non-determinism exists within arms. Throughput regression warrants investigation, not equivalent throughput.",
+    "Warm scan outside ready timer, different duration and memory residency; seed miss not comparable to hit. One hit baseline only. JIT graph tier, GDN prewarm, four data race warnings observed in both arms; causality unknown."
+  ]
+}

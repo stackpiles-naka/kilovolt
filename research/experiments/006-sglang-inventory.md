@@ -122,3 +122,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006n: qualified residual serving comparison
 
 [006m results and 006n protocol](../results/006m-dgx-spark.md). All 864 candidates passed; 154 residual keys / 545 MB remain. Exact audited pack may use mandatory four-worker live residual SHA-256 instead of all-state diagnostic audit. Run B-R-R-B under 006k matched warm-scan protocol, first baseline certificate miss and all later hits; report ready/weight, graph, quality and throughput separately. No graph or production changes.
+
+### 006o: focused serving quality / throughput diagnostic
+
+[006n results and 006o protocol](../results/006n-dgx-spark.md). Full integrity and capacity passes; faster load but 11-way throughput lower and probe 1 arm-associated greedy divergence. Two full-state audited starts, original probes, explicit idle cache flush/replay of affected probes and control, output top-k margin, repeated identical 11-way batch with output digests and available speculative/cache counters. Diagnose before altering graph/kernel settings.
