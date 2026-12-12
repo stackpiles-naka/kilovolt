@@ -102,3 +102,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006j-r4: source-only KV sizing diagnosis
 
 [006j-r3 measurements and diagnostic protocol](../results/006j-r3-dgx-spark.md). Staging cache growth zero in every trial; both cache-hit arms still failed native full-capacity gate. Inspect actual installed sizing source with the revised independent AST scanner and retain the old partial source report if available. No model startup, runtime code change, new certificate, or capacity override.
+
+### 006j-r5: native sizing trace and idle reclaim
+
+[006j-r4 source findings and protocol](../results/006j-r4-dgx-spark.md). Integrated CUDA availability is psutil MemAvailable. Observe exact native budget arithmetic and try normal idle-memory reclamation at the sizing boundary via `--kv-budget-trace observe` and `--kv-budget-trace reclaim`, direct4 and four verification workers. Two independent arms, full source proof on miss, strict capacity unchanged. No production or inference setting change.

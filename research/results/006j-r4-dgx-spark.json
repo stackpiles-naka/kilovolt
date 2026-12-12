@@ -1,0 +1,56 @@
+{
+  "experiment": "006j-r4-kv-budget-contract",
+  "date": "2026-12-12",
+  "code_revision": "8ee06f807ca43933eab93464f0bf070f674ed97f",
+  "ci": {
+    "id": 48920188628,
+    "conclusion": "success"
+  },
+  "status": "completed",
+  "exit": 0,
+  "source_sha256": {
+    "r4": "d0c57bf9a3252e1aea8e7c248292cd6e37367065da92257711749cd39aadb79d",
+    "r3": "3e91be21f66032656096bb149bc8c9cfa61b58d1ff38358a6a632ae55ea2ca5c",
+    "execution": "a49abaa52415de496a82d842d4edcbb269541a9cf515bb5ed66407e4fd9315fb"
+  },
+  "r3": {
+    "status": "failed",
+    "error": "RuntimeError: native source marker not found: post-sizing multimodal allocations",
+    "cause": "native adjacent string literals split search phrase across source lines"
+  },
+  "r4": {
+    "files": 108,
+    "functions": 173,
+    "parse_errors": 0,
+    "missing_contracts": [],
+    "host_cache_release_candidates": [],
+    "device_source_sha256": "4262028c2ffbf43a43b993da48b206d4c346ff057a5d0fbb912575132c75f430",
+    "kv_configurator_sha256": "6d25d16f2489483bd6f39bc70bab4212154e81d32668be997a75882725edb228",
+    "pool_configurator_sha256": "f34ab973d1e2bb74c8364c804126d782a38d3f74d5affe003a6de1f29860ef25",
+    "torch_cuda_memory_sha256": "ed3e6068d73ef9d2165f7276476041ee5bfe8f19db863e3e11172d840812173b"
+  },
+  "findings": [
+    {
+      "source": "srt/utils/device.py:432-597",
+      "fact": "CUDA integrated-device path uses psutil.virtual_memory().available, divided by 2^30. It does not use driver free bytes. Native default requests device-cache cleanup first."
+    },
+    {
+      "source": "srt/mem_cache/kv_cache_configurator.py:3460-3487,3546-3573",
+      "fact": "Normal sizing profiles available bytes, resolves config from budget, caps by requested max_total_tokens and optional PP minimum, then finalizes request slots. The user value is an upper bound, not a guaranteed allocation."
+    },
+    {
+      "source": "srt/mem_cache/kv_cache_configurator.py:230-247",
+      "fact": "Multimodal runtime reserves embedding cache and applicable GPU feature transport; prior serving logs show about 0.10 GiB. Preserve."
+    },
+    {
+      "source": "torch/cuda/memory.py:98,217,400",
+      "fact": "Host allocator accessor and statistics exist; no empty_host_cache or host_empty_cache definition found in scanned file. Do not infer a supported host cache release interface from absence/presence of names alone."
+    }
+  ],
+  "limitations": [
+    "Source-only scan, no model or CUDA allocation performed. Exact live integrated flag and sizing values not yet captured.",
+    "The broad scanner did not select definitions of _profile_available_bytes or config_from_budget; exact budget arithmetic and cell geometry remain unconfirmed. A separate post-capture sizing formula exists but cannot assume it is the active path.",
+    "Remaining host MemAvailable variation could be process, driver, kernel/cache accounting or timing. Not proof of a KILOVOLT memory leak or a native bug.",
+    "No inference settings changed. No quality/throughput equivalence established."
+  ]
+}

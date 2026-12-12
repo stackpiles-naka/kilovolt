@@ -206,13 +206,20 @@ def main():
                    help="006i opt-in bounded parallel direct restore for target wide and PLE")
     p.add_argument("--verify-workers",type=int,choices=(1,4),default=1,
                    help="006j: parallel full live byte verification")
+    p.add_argument("--kv-budget-trace",choices=("observe","reclaim"),
+                   help="006j-r5: trace native KV sizing, optionally reclaim idle memory before it")
     args = p.parse_args()
+    if args.kv_budget_trace is not None and (args.restore_io!="direct4" or
+        args.verify_workers!=4):
+        p.error("KV budget trace requires direct4 and four-worker verification")
     if args.restore_io!="legacy" and (not args.draft_role_selective or
         args.certification_cache is None):
         p.error("direct4 requires complete 006g configuration and source certification")
     if args.verify_workers==4 and (args.restore_io!="direct4" or
-        not args.require_certification_cache_hit):
+        (not args.require_certification_cache_hit and args.kv_budget_trace is None)):
         p.error("parallel verification requires direct4 and a certified cache hit")
+    # For the two trace arms only, a certificate miss performs the same full
+    # source proof as a serial seed. Do not need an additional seed start.
     if args.certification_cache is not None and not args.draft_role_selective:
         p.error("--certification-cache requires --draft-role-selective")
     if args.require_certification_cache_hit and args.certification_cache is None:
@@ -233,6 +240,8 @@ def main():
     wide = args.wide_capture or args.wide_rebind is not None
     rebind = args.sample_rebind is not None or args.wide_rebind is not None
     experiment = "006j-verify4" if args.verify_workers==4 else "006i-direct4" if args.restore_io=="direct4" else "006g-cert-reuse" if args.certification_cache is not None else "006f-draft-selective" if args.draft_role_selective else "006e-mtp-capture" if args.mtp_capture else "006e-mtp-rebind" if args.mtp_rebind is not None else "006d-ple-direct" if args.ple_direct else ("006c-wide-fast-readinto" if args.selective_reader=="readinto" else "006c-wide-fast") if fast else ("006c-wide-rebind" if rebind else "006c-wide-capture") if wide else "006c-pilot" if rebind else "006b-sample" if args.sample_image else "006a"
+    if args.kv_budget_trace is not None:
+        experiment="006j-r5-kv-"+args.kv_budget_trace
     role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     cid = None
@@ -391,6 +400,19 @@ def main():
             status["engine_source_notes"] = notes
             probe_dir = tmp / "probe"
             probe_dir.mkdir()
+            if args.kv_budget_trace is not None:
+                from benchmarks import sglang_kv_budget_trace as kv_trace
+                extra_mounts,extra_hashes,source=kv_trace.prepare_native(
+                    docker,IMAGE,ROOT,tmp/"kv-budget-native")
+                mounts.extend(extra_mounts)
+                hashes.update(extra_hashes)
+                payload=pathlib.Path(kv_trace.__file__).read_bytes()
+                (probe_dir/"kv_budget_trace.py").write_bytes(payload)
+                status["kv_budget_trace_sha256"]=digest(payload)
+                status["kv_budget_trace_mode"]=args.kv_budget_trace
+                (out/"kv-budget-source.json").write_text(
+                    json.dumps(source,indent=2)+"\n")
+                image_mounts += ["--env","KILOVOLT_KV_BUDGET_TRACE="+args.kv_budget_trace]
             probe = pathlib.Path(__file__).with_name("sglang_mtp_image.py" if args.mtp_capture else "sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
             if wide:
                 pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
@@ -570,6 +592,10 @@ def main():
                 finally:
                     docker("rm", "-f", cid)
                     cid = None
+            if args.kv_budget_trace is not None:
+                rows=kv_trace.collect((out/"server.log").read_text(encoding="utf-8"))
+                status["kv_budget_trace"]=rows
+                kv_trace.validate(rows,args.kv_budget_trace)
             if args.sample_image:
                 # New CUDA process after removing the loading container; no
                 # checkpoint mount or SGLang model is available to restore.
