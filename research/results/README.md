@@ -24,6 +24,7 @@
 - [Experiment 006j-r3: staging reuse and remaining native capacity issue](006j-r3-dgx-spark.md) · [curated JSON](006j-r3-dgx-spark.json)
 - [Experiment 006j-r4: native KV memory query contract](006j-r4-dgx-spark.md) · [curated JSON](006j-r4-dgx-spark.json)
 - [Experiment 006j-r5: native budget trace and two full-capacity starts](006j-r5-dgx-spark.md) · [curated JSON](006j-r5-dgx-spark.json)
+- [Experiment 006k: matched-protocol H4R vs restored serving](006k-dgx-spark.md) · [curated JSON](006k-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 

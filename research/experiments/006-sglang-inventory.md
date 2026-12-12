@@ -110,3 +110,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006k: H4R vs restored serving comparison
 
 [006j-r5 results and 006k protocol](../results/006j-r5-dgx-spark.md). Both trace arms passed full KV capacity; extra reclaim had only 7.59 MiB within-run MemAvailable benefit. Move to counterbalanced H4R/restored serving comparison with identical warm scan, observe-only sizing, fixed-input logprob alignment, three warmed batches at 1/11 concurrency and longer-input smoke. Retain all integrity/capacity gates and failures. No production changes.
+
+### 006l: observed post-load state audit and residual source plan
+
+[006k results and audit protocol](../results/006k-dgx-spark.md). Four capacity-qualified starts; 11.69% lower combined weight timer and 6.75% lower readiness median, near-baseline measured throughput, two varying fixed-input probes. Compare role-local observed logical tensor bytes/alias metadata and enumerate retained target source extents before further image expansion. Audit-only timing; native capacity and selected-byte proof unchanged.

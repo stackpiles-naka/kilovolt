@@ -99,7 +99,19 @@ def _kilovolt_inventory_scope(fn):
             trim(0)
             torch.cuda.empty_cache()
             capture = runpy.run_path("/kilovolt-probe/inventory.py")["capture"]
-            capture(self, "draft" if draft else "target", "/kilovolt-report")
+            role = "draft" if draft else "target"
+            capture(self, role, "/kilovolt-report")
+            if __import__("os").environ.get("KILOVOLT_STATE_AUDIT") == "1":
+                audit = runpy.run_path("/kilovolt-probe/state_audit.py")
+                audit["capture"](self, role, "/kilovolt-report")
+                if role == "target" and __import__("os").environ.get("KILOVOLT_WIDE_MODE") == "rebind":
+                    import json
+                    from pathlib import Path
+                    wide = runpy.run_path("/kilovolt-probe/inventory.py")
+                    plan = audit["residual_source_plan"](wide)
+                    path = Path("/kilovolt-report/residual-source-plan.json")
+                    path.write_text(json.dumps(plan, indent=2) + "\\n")
+                    path.chmod(0o644)
             return result
         finally:
             var.reset(token)
@@ -210,7 +222,11 @@ def main():
                    help="006j-r5: trace native KV sizing, optionally reclaim idle memory before it")
     p.add_argument("--serving-compare",choices=("h4r","restore"),
                    help="006k: capacity-qualified H4R vs image restore serving comparison")
+    p.add_argument("--state-audit",action="store_true",
+                   help="006l: logical post-load state digest and residual source plan (no extended performance client)")
     args = p.parse_args()
+    if args.state_audit and args.serving_compare is None:
+        p.error("state audit requires --serving-compare")
     h4r=args.serving_compare=="h4r"
     comparing=args.serving_compare is not None
     if comparing:
@@ -270,6 +286,10 @@ def main():
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
     if comparing:
         status["comparison_arm"]=args.serving_compare
+    if args.state_audit:
+        status["experiment"]="006l-"+args.serving_compare
+        experiment=status["experiment"]
+        status["state_audit_enabled"]=True
     cid = None
     experiment_start = time.monotonic()
     try:
@@ -442,6 +462,15 @@ def main():
                     json.dumps(source,indent=2)+"\n")
                 image_mounts += ["--env","KILOVOLT_KV_BUDGET_TRACE="+args.kv_budget_trace]
             probe = pathlib.Path(__file__).with_name("sglang_mtp_image.py" if args.mtp_capture else "sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            if args.state_audit:
+                from benchmarks import sglang_state_audit as state_audit
+                payload=pathlib.Path(state_audit.__file__).read_bytes()
+                (probe_dir/"state_audit.py").write_bytes(payload)
+                status["state_audit_sha256"]=digest(payload)
+                payload=pathlib.Path(__file__).with_name("sglang_inventory_probe.py").read_bytes()
+                (probe_dir/"state_inventory.py").write_bytes(payload)
+                status["state_inventory_sha256"]=digest(payload)
+                image_mounts += ["--env","KILOVOLT_STATE_AUDIT=1"]
             if comparing:
                 payload=pathlib.Path(comparison.__file__).read_bytes()
                 (probe_dir/"serving_compare.py").write_bytes(payload)
@@ -629,7 +658,7 @@ def main():
                     status["client"] = result
                     (out / "client.json").write_text(json.dumps(result, indent=2) + "\n")
                     print(lines[0], flush=True)
-                    if comparing and result["kv_capacity_gate"]:
+                    if comparing and not args.state_audit and result["kv_capacity_gate"]:
                         print("KILOVOLT_SERVING_COMPARISON_BEGIN",flush=True)
                         log=docker("exec",cid,"python3","-u","/kilovolt-probe/serving_compare.py",
                                    timeout=args.timeout)
@@ -774,7 +803,17 @@ def main():
                 status["checkpoint_stat_guard_passed"]=True
                 if not status["client"]["kv_capacity_gate"]:
                     raise RuntimeError("serving comparison failed full KV capacity gate")
-                comparison.validate(status["serving_comparison"])
+                if args.state_audit:
+                    status["state_audit"]={role:state_audit.read_report(out,role)["summary"]
+                                           for role in ("target","draft")}
+                    if not h4r:
+                        plan=json.loads((out/"residual-source-plan.json").read_text())
+                        if (plan["status"]!="completed" or plan["keys"]!=2583 or
+                            plan["bytes"]!=status["target"]["selective"]["materialized_bytes"]):
+                            raise RuntimeError("residual source plan incomplete")
+                        status["residual_source_plan"]={k:plan[k] for k in ("status","keys","bytes","scope")}
+                else:
+                    comparison.validate(status["serving_comparison"])
             if cache_identity is not None:
                 if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
                                        IMAGE,cache_identity["command"],docker=docker)!=cache_identity:

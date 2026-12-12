@@ -47,3 +47,5 @@ After Experiment 001, an exploratory <=2 s weight-restore target was set for thi
 [006i direct4 live integration](research/results/006i-direct4-dgx-spark.md) passed: 38.62 s weight timer, 164.17 s ready, all selected bytes and full KV capacity. First run below historical H4R medians; comparative repeats pending. Next 006j: parallel full live verification, then residual coverage and performance/quality gates.
 
 [006j-r5 native sizing trace](research/results/006j-r5-dgx-spark.md) completed: two four-worker restored starts at full KV capacity, ~5.7 s target verification and zero staging cache growth. Additional reclaim inconclusive. Next: 006k counterbalanced H4R vs image restore serving comparison; remaining residual weights, graph startup, broad accuracy and sustained throughput gates open.
+
+[006k serving comparison](research/results/006k-dgx-spark.md) completed: all four starts at full KV capacity, observed median combined weight −11.69%, ready −6.75%, 11-way throughput +3.63%, single −1.64%; limited sample and differing cache states. Next 006l post-load state audit and residual source plan; no production adoption or quality equivalence claim.

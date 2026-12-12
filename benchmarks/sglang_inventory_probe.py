@@ -20,7 +20,7 @@ def qualified(obj):
     return cls.__module__ + "." + cls.__qualname__
 
 
-def collect(model, *, max_nodes=1_000_000):
+def collect(model, *, max_nodes=1_000_000, tensor_observer=None):
     import torch
 
     if not isinstance(model, torch.nn.Module):
@@ -95,6 +95,8 @@ def collect(model, *, max_nodes=1_000_000):
             entry["issue"] = type(exc).__name__ + ": " + str(exc)
             issues.append({"path": path, "issue": entry["issue"]})
         tensors.append(entry)
+        if tensor_observer is not None:
+            tensor_observer(path,obj)
 
     def walk_value(path, obj, active, depth, kind="attribute"):
         tick()
