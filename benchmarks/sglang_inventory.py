@@ -208,8 +208,27 @@ def main():
                    help="006j: parallel full live byte verification")
     p.add_argument("--kv-budget-trace",choices=("observe","reclaim"),
                    help="006j-r5: trace native KV sizing, optionally reclaim idle memory before it")
+    p.add_argument("--serving-compare",choices=("h4r","restore"),
+                   help="006k: capacity-qualified H4R vs image restore serving comparison")
     args = p.parse_args()
-    if args.kv_budget_trace is not None and (args.restore_io!="direct4" or
+    h4r=args.serving_compare=="h4r"
+    comparing=args.serving_compare is not None
+    if comparing:
+        if args.kv_budget_trace not in (None,"observe"):
+            p.error("006k uses observe-only native sizing in both arms")
+        args.kv_budget_trace="observe"
+        if h4r:
+            if (any((args.sample_image,args.sample_rebind,args.wide_capture,args.wide_rebind,
+                     args.mtp_capture,args.mtp_rebind,args.wide_fast,args.ple_direct,
+                     args.draft_role_selective,args.certification_cache)) or
+                args.restore_io!="legacy" or args.verify_workers!=1 or
+                args.selective_reader!="mmap"):
+                p.error("H4R comparison must use the native loader without restore options")
+        elif (args.restore_io!="direct4" or args.verify_workers!=4 or
+              not args.draft_role_selective or args.certification_cache is None or
+              args.wide_rebind is None or args.mtp_rebind is None):
+            p.error("restore comparison requires full certified direct4 configuration")
+    if args.kv_budget_trace is not None and not h4r and (args.restore_io!="direct4" or
         args.verify_workers!=4):
         p.error("KV budget trace requires direct4 and four-worker verification")
     if args.restore_io!="legacy" and (not args.draft_role_selective or
@@ -243,7 +262,14 @@ def main():
     if args.kv_budget_trace is not None:
         experiment="006j-r5-kv-"+args.kv_budget_trace
     role_schema = "kilovolt-sglang-mtp-image-1" if args.mtp_capture else "kilovolt-sglang-wide-1" if wide else "kilovolt-sglang-sample-rebind-1" if rebind else "kilovolt-sglang-storage-sample-1" if args.sample_image else "kilovolt-sglang-inventory-0"
+    if comparing:
+        from benchmarks import sglang_serving_compare as comparison
+        experiment="006k-"+args.serving_compare
+        if h4r:
+            role_schema=comparison.SCHEMA
     status = {"experiment": experiment, "status": "failed", "capture_boundary": "ModelRunner.load_model return, after H4R reclaim, before subsequent runtime setup"}
+    if comparing:
+        status["comparison_arm"]=args.serving_compare
     cid = None
     experiment_start = time.monotonic()
     try:
@@ -255,6 +281,8 @@ def main():
         ref = json.loads(docker("inspect", args.reference_container))[0]
         if ref["Image"] != IMAGE:
             raise RuntimeError("reference image mismatch")
+        if comparing and ref["State"]["Running"]:
+            raise RuntimeError("comparison requires stopped reference container")
         cmd = ref["Config"]["Cmd"]
         expected = {"--model-path": "/weights", "--context-length": "524288",
                     "--max-running-requests": "11", "--max-total-tokens": "5799936",
@@ -414,6 +442,12 @@ def main():
                     json.dumps(source,indent=2)+"\n")
                 image_mounts += ["--env","KILOVOLT_KV_BUDGET_TRACE="+args.kv_budget_trace]
             probe = pathlib.Path(__file__).with_name("sglang_mtp_image.py" if args.mtp_capture else "sglang_wide_fast.py" if fast else "sglang_wide_storage.py" if wide else "sglang_sample_rebind.py" if rebind else "sglang_storage_sample.py" if args.sample_image else "sglang_inventory_probe.py")
+            if comparing:
+                payload=pathlib.Path(comparison.__file__).read_bytes()
+                (probe_dir/"serving_compare.py").write_bytes(payload)
+                status["serving_comparison_sha256"]=digest(payload)
+                if h4r:
+                    probe=pathlib.Path(comparison.__file__)
             if wide:
                 pilot = pathlib.Path(__file__).with_name("sglang_sample_rebind.py")
                 (probe_dir / "sample_rebind.py").write_bytes(pilot.read_bytes())
@@ -528,6 +562,19 @@ def main():
                                            IMAGE,cache_identity["command"],docker=docker)!=cache_identity:
                         raise RuntimeError("certified inputs changed before serving")
                     status["certification_cache"]["preflight_wall_seconds"]=time.monotonic()-cache_started
+            if comparing:
+                # Identical full checkpoint read immediately before both arms.
+                # Keep this separately timed; not part of ready time or cert-hit benefit.
+                from benchmarks.sglang_wide_fast import checkpoint_fingerprint,file_signatures
+                print("KILOVOLT_COMPARISON_WARM_SCAN_BEGIN",flush=True)
+                files,signatures,pre_read=checkpoint_fingerprint(weights)
+                if checkpoint_before is not None and signatures!=checkpoint_before:
+                    raise RuntimeError("checkpoint changed before comparison warm scan")
+                checkpoint_files,checkpoint_before=files,signatures
+                status["comparison_warm_scan"]=pre_read
+                print("KILOVOLT_COMPARISON_WARM_SCAN",json.dumps(pre_read),flush=True)
+                if available_gib()<105:
+                    raise RuntimeError("insufficient host memory after comparison warm scan")
             t = time.monotonic()
             cid = docker(
                 "create", "--name", name, "--pull=never", "--gpus", "all",
@@ -545,7 +592,7 @@ def main():
                 while True:
                     elapsed = time.monotonic() - t
                     if all((out / (r + ".json")).is_file() for r in ("target", "draft")):
-                        if not rebind:
+                        if not rebind and not comparing:
                             break
                         if "The server is fired up and ready to roll!" in docker("logs", cid):
                             status["server_ready_seconds"] = elapsed
@@ -567,9 +614,9 @@ def main():
                     status[role] = item["summary"]
                     print(role, json.dumps(item["summary"]), flush=True)
                 status["capture_wall_seconds"] = time.monotonic()-t
-                if rebind:
+                if rebind or comparing:
                     from benchmarks.sglang_sample_rebind import CLIENT
-                    if status["target"]["status"] != "verified":
+                    if status["target"]["status"] != ("native" if h4r else "verified"):
                         raise RuntimeError("target live verification incomplete")
                     log = docker("exec", cid, "python3", "-c", CLIENT, timeout=args.timeout)
                     (out / "client.log").write_text(log + "\n")
@@ -582,6 +629,19 @@ def main():
                     status["client"] = result
                     (out / "client.json").write_text(json.dumps(result, indent=2) + "\n")
                     print(lines[0], flush=True)
+                    if comparing and result["kv_capacity_gate"]:
+                        print("KILOVOLT_SERVING_COMPARISON_BEGIN",flush=True)
+                        log=docker("exec",cid,"python3","-u","/kilovolt-probe/serving_compare.py",
+                                   timeout=args.timeout)
+                        (out/"serving-comparison.log").write_text(log+"\n")
+                        lines=[x for x in log.splitlines() if x.startswith(comparison.PREFIX)]
+                        if len(lines)!=1:
+                            raise RuntimeError("missing serving comparison result")
+                        report=json.loads(lines[0][len(comparison.PREFIX):])
+                        comparison.validate(report)
+                        status["serving_comparison"]=report
+                        (out/"serving-comparison.json").write_text(json.dumps(report,indent=2)+"\n")
+                        print("KILOVOLT_SERVING_COMPARISON_COMPLETE",flush=True)
             finally:
                 # Stop only our own container. Capture is intentionally not a
                 # ready-server test; downstream initialization may have begun.
@@ -708,6 +768,13 @@ def main():
                     or not d["native_storage_identity_preserved"]
                     or d["omission"]!=expected_omission):
                     raise RuntimeError("incomplete MTP native restore")
+            if comparing:
+                if file_signatures(checkpoint_files)!=checkpoint_before:
+                    raise RuntimeError("checkpoint changed during serving comparison")
+                status["checkpoint_stat_guard_passed"]=True
+                if not status["client"]["kv_capacity_gate"]:
+                    raise RuntimeError("serving comparison failed full KV capacity gate")
+                comparison.validate(status["serving_comparison"])
             if cache_identity is not None:
                 if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
                                        IMAGE,cache_identity["command"],docker=docker)!=cache_identity:

@@ -106,3 +106,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006j-r5: native sizing trace and idle reclaim
 
 [006j-r4 source findings and protocol](../results/006j-r4-dgx-spark.md). Integrated CUDA availability is psutil MemAvailable. Observe exact native budget arithmetic and try normal idle-memory reclamation at the sizing boundary via `--kv-budget-trace observe` and `--kv-budget-trace reclaim`, direct4 and four verification workers. Two independent arms, full source proof on miss, strict capacity unchanged. No production or inference setting change.
+
+### 006k: H4R vs restored serving comparison
+
+[006j-r5 results and 006k protocol](../results/006j-r5-dgx-spark.md). Both trace arms passed full KV capacity; extra reclaim had only 7.59 MiB within-run MemAvailable benefit. Move to counterbalanced H4R/restored serving comparison with identical warm scan, observe-only sizing, fixed-input logprob alignment, three warmed batches at 1/11 concurrency and longer-input smoke. Retain all integrity/capacity gates and failures. No production changes.

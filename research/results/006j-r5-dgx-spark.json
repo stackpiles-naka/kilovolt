@@ -1,0 +1,148 @@
+{
+  "experiment": "006j-r5-kv-budget-trace",
+  "date": "2026-12-12",
+  "code_revision": "b50101a8e2ead5e2a5ade262afad04d99ca1785e",
+  "ci": {
+    "id": 48922538433,
+    "conclusion": "success"
+  },
+  "status": "completed",
+  "source_sha256": {
+    "execution": "3570dcb0a8cfbca95ddf8eccdd5224170e4585b8dfad68a1eeee269fb4a423f6",
+    "observe": "be601f97a2eda47ee291ad26c1d835b8081ff5140a496a8754c07ad094604230",
+    "reclaim": "9e96e89a7d39bc336c66e2961eac005d7408ff1837262ef8e31a33b59829608d",
+    "observe_server": "e4c165f2dd2e536e086e0f12fbbdcd42ce352bd0f363e420f7cd36dc249323bf",
+    "reclaim_server": "839fd061c40a78fd06e014af10842a14629b8bf9285f61ab059d4520ea04f4fd",
+    "source_contract_both": "cfd63739da93b418ae5c860c139a1cb3b93cd257829f00281c39a273abff4ee3"
+  },
+  "identity_sha256": "4b77456c74f9fe7b12d51dd74d3aac8a12e821c880fed04028faeda22b008f4b",
+  "observe": {
+    "status": "completed",
+    "cache": "miss",
+    "preflight_s": 88.29240633698646,
+    "ready_s": 164.71240129403304,
+    "experiment_s": 275.3143407260068,
+    "weight_s": 51.24251524597639,
+    "kv_allocation_s": 5.093181543983519,
+    "graph_s": [
+      42.725480941007845,
+      2.771605016954709,
+      0.4793117959634401
+    ],
+    "wide_bind_s": 4.864019022963475,
+    "ple_bind_s": 3.1841724429978058,
+    "wide_verify_s": 3.6320172660052776,
+    "ple_verify_s": 2.0616304299910553,
+    "draft_verify_s": 0.9339110280270688,
+    "target_iterator_s": 25.637774766015355,
+    "draft_iterator_s": 8.620512095978484,
+    "batch_wall_s": 10.97936226503225,
+    "pre_model_gib": 115.33674621582031,
+    "available_gib": 55.229591369628906,
+    "slack_gib": 14.417093276977539,
+    "mm_reserve_gib": 0.09765625,
+    "budget_bytes": 40061794304,
+    "profiled_tokens": 5990080,
+    "allocated_tokens": 5799936,
+    "memavailable_kib": [
+      57912424,
+      57912424,
+      57912424
+    ],
+    "rssanon_kib": [
+      1549928,
+      1549928,
+      1549928
+    ],
+    "trace_s": 0.4350558040314354
+  },
+  "reclaim": {
+    "status": "completed",
+    "cache": "hit",
+    "preflight_s": 0.9942594029707834,
+    "ready_s": 149.2449397650198,
+    "experiment_s": 169.8624750749441,
+    "weight_s": 36.186776059970725,
+    "kv_allocation_s": 3.911827775009442,
+    "graph_s": [
+      42.638452689978294,
+      2.7282838750397786,
+      0.44546285504475236
+    ],
+    "wide_bind_s": 4.8432793079991825,
+    "ple_bind_s": 3.1766952220350504,
+    "wide_verify_s": 3.6394041500170715,
+    "ple_verify_s": 2.0622643739916384,
+    "draft_verify_s": 1.2887135380296968,
+    "target_iterator_s": 19.155678145005368,
+    "draft_iterator_s": 1.0324992449604906,
+    "batch_wall_s": 8.74645218194928,
+    "pre_model_gib": 115.17492294311523,
+    "available_gib": 54.255611419677734,
+    "slack_gib": 14.396865367889404,
+    "mm_reserve_gib": 0.09765625,
+    "budget_bytes": 39037710848,
+    "profiled_tokens": 5836928,
+    "allocated_tokens": 5799936,
+    "memavailable_kib": [
+      56871396,
+      56879168,
+      56891132
+    ],
+    "rssanon_kib": [
+      1548796,
+      1532708,
+      1532716
+    ],
+    "trace_s": 0.6601035000057891,
+    "reclaim_s": 0.2403666659956798,
+    "gc_collected": 166
+  },
+  "both": {
+    "integrated": true,
+    "selected_bytes_verified": 55025866368,
+    "wide_digests": 280,
+    "ple_digests": 128,
+    "mtp_source_checks": 1536,
+    "checkpoint_and_cert_stat_guards": true,
+    "cuda_allocated_reserved_inactive": [
+      42087341568,
+      42240835584,
+      153494016
+    ],
+    "pinned_cached_bytes": 150994953,
+    "pinned_active_bytes": 0,
+    "verification_staging_growth_bytes": 0,
+    "process_swap_kib": 0,
+    "capacity": 5799936,
+    "slots": 11,
+    "context": 524288,
+    "page_size": 64,
+    "mem_fraction_static": 0.875,
+    "kv_dtype": "fp4_e4m3_block16",
+    "target_cell_bytes": 6080,
+    "qsa_in_target_cell_bytes": 320,
+    "inferred_combined_cell_bytes": 6688,
+    "mamba_slots": 62,
+    "mamba_ratio": 5,
+    "mamba_request_cap": 12,
+    "smoke_requests": 14,
+    "batch_output_tokens": 704
+  },
+  "quality_smoke": {
+    "exact_id_matches": 0,
+    "probes": 3,
+    "common_prefix_tokens": [
+      22,
+      38,
+      20
+    ]
+  },
+  "limitations": [
+    "Target/draft/client exactly match execution log entries; both native traces match server logs; source contracts byte-identical.",
+    "The two successful starts do not establish stable capacity. Additional reclaim raises observed MemAvailable by only 7772 KiB, reduces RssAnon by 16088 KiB; it does not change live CUDA or pinned allocation. Native already collects and empties device cache.",
+    "Combined 6688 B/token inferred from the aligned budget/capacity pairs, not a directly observed configurator attribute; both are consistent with it and small rounding/fixed overhead.",
+    "The cache-miss and hit starts have different page-cache states and residual native loader times; ready delta is not the effect of reclaim.",
+    "The three greedy probes diverge across starts, as native baseline previously did. No output accuracy or throughput equivalence claim. No production changes."
+  ]
+}
