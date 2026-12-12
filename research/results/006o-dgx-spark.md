@@ -1,0 +1,26 @@
+# Experiment 006o — focused serving diagnostics
+
+2026-12-12, revision `ba41c99146266dfd5ac00e79f5ca61be706d56fa`, CPU CI 48978729122 passed. [Curated JSON](006o-dgx-spark.json). Both phases and aggregate exit 0. Independently checked target/draft/client equality with execution log and aggregate equality. Comparison reports all 1,494 observed slots, 62.803 GB role-local storage, metadata, module aliases and hashes equal; residual also passes the pinned 006l native state proof. Standalone raw state manifests and server logs were not in this upload, so these exact-state claims rely on the successful in-run audits. Both retain full 5,799,936 KV tokens, 11 slots, 524,288 context, zero sampled swap and verification-stage cache growth. All 256 requests completed, including 14 smoke + 12 originals + 36 focus + 66 batch requests per start.
+
+| Metric | Baseline | Residual |
+| --- | ---: | ---: |
+| Weight timer (s) | 37.724 | 23.529 |
+| Target residual iterator (s) | 19.197 | 4.319 |
+| Ready with diagnostic audits (s) | 178.876 | 163.238 |
+| Target verify graph (s) | 42.950 | 42.475 |
+| 11-way median (tok/s) | 241.983 | 248.000 |
+| 11-way measured min–max (tok/s) | 188.385–284.920 | 209.180–332.660 |
+| Median speculative acceptance length | 3.50685 | 3.45946 |
+| Median speculative acceptance rate | 83.105% | 81.532% |
+| Median speculative verify count | 73 | 74 |
+| Pooled accepted/proposed drafts | 80.560% | 75.639% |
+
+Measured 11-way median +2.486%, not the earlier 006n decline; both have large within-start variation. Pooled acceptance is weighted by proposed drafts, not a per-request median. Cannot conclude throughput equivalence or attribute either result to load mode. The original fixed-probe disagreement at index 1 persists (11/12 matches; 254 scores mean abs delta 0.008554, P95 0.048055, max 0.311841). However, every one of the 36 paired focused requests matched greedy choice across modes, including index 1's 6/6 fresh and 6/6 replay. For index 1 both arms choose the same alternative 11 times and the other once, at the same replay repetition. This is not a near-tie guarantee: top-candidate margins vary. Control index 0 exact logprobs across all repeated requests. For index 1, all-pair mean absolute logprob delta median fresh within baseline/residual/cross 0.17436/0.19359/0.17529; replay 0.20783/0.15036/0.18877. Within-start numerical variation overlaps between-arm differences. Index 10 also varies. Measured 11-way output hashes match 49/55 cross-arm requests; within a single start, two of 11 prompt positions show multiple token sequences across five repetitions in each arm. All focus and measured batch cache counters are zero, including immediate replay: the flush is acknowledged, but this does not compare actual prefix cache hits. Original probes use different logprob instrumentation and occur at a different point in the request sequence. No cause assigned to cache, TileLang, MTP or restoration.
+
+## Decision
+
+No evidence of an observed weight mismatch; the throughput decline is not reproducible under the new identical-workload protocol, and repeated focused greedy choices agree. Original first-sequence disagreement remains arm-associated in 006n and 006o. Keep production qualification open; do not claim resolved quality regression, deterministic inference, throughput noninferiority or stable KV capacity. Do not repeatedly run the same full audit just to seek favorable numbers. Retain 006n and 006o as negative/ambiguous results. Continue independent startup optimization research, with final fresh-start and broad task-level quality/throughput qualification required before deployment. All restored-byte verification and capacity gates remain intact. No production changes.
+
+## 006p: read-only graph startup contract
+
+The principal remaining startup cost is native target verify graph capture (~42.5 s in both modes), plus previous measured GDN prewarm (~10 s). Earlier server arguments expose cuda_graph_persistence and cuda_graph_persistence_config, both unset. Do not assume those fields are implemented, portable or supported for the active backend. The inventory driver currently creates a fresh temporary /cache mount per start; actual native cache destinations and key contracts are not yet known. Inspect the exact pinned image without GPU/model mounts, using stdlib-only AST scanner of installed SGLang and relevant TileLang, FlashInfer, Triton, torch sources. Collect persistence options/implementation, graph capture and GDN prewarm call sites, cache environment variables, relevant cache-key code, source hashes, installed versions and default cache-path metadata. Extract exact functions or bounded excerpts, explicitly mark omitted excerpts and missing packages. Do not import runtime libraries or enable persistence, copy artifacts, mutate caches, or alter inference configuration. This new diagnostic is outside certificate identity scope and needs no re-certification or model restart. Next choose between supported graph reconstruction/persistence and isolated reusable compiler caches based on exact source; never restore raw GPU pointers across processes without a validated relocation mechanism. Raw source report remains private. The new scanner is CPU-tested only after CI completes; actual installed source coverage is still untested.

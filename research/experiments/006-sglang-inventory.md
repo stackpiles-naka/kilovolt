@@ -126,3 +126,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006o: focused serving quality / throughput diagnostic
 
 [006n results and 006o protocol](../results/006n-dgx-spark.md). Full integrity and capacity passes; faster load but 11-way throughput lower and probe 1 arm-associated greedy divergence. Two full-state audited starts, original probes, explicit idle cache flush/replay of affected probes and control, output top-k margin, repeated identical 11-way batch with output digests and available speculative/cache counters. Diagnose before altering graph/kernel settings.
+
+### 006p: read-only graph startup contract
+
+[006o results and next protocol](../results/006o-dgx-spark.md). Both state audits equal; repeated focused greedy choices match 36/36 and prior throughput decline not reproduced. Original probe discrepancy persists; production qualification remains open. Inspect exact installed graph persistence, GDN warmup and JIT cache contracts without GPU/model access. No serving-code or certificate identity change.

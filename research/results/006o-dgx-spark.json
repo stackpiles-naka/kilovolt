@@ -1,0 +1,172 @@
+{
+  "experiment": "006o-quality-diagnostics",
+  "date": "2026-12-12",
+  "code_revision": "ba41c99146266dfd5ac00e79f5ca61be706d56fa",
+  "ci": {
+    "id": 48978729122,
+    "conclusion": "success"
+  },
+  "status": "completed",
+  "source_sha256": {
+    "execution": "9033c075e84a3a3302eb3f59af61c0bae4f5044ce167c6dd79a7f52d9f7d6f16",
+    "comparison": "15b8bcca472ddc94494b9dd6471335b94ee68c523a58452f9576f588e48f3f9b",
+    "baseline": "d28790cd754cf69101e0a35e2b37a05c240b906a37fee0feacb68fe8c6fdc534",
+    "residual": "8274ca47acd2b26c3a4f36f608d2e4188d2bff1e77487acc6d73ad28a81d5ee6"
+  },
+  "baseline": {
+    "ready_s": 178.87620633200277,
+    "experiment_s": 387.4837900699931,
+    "weight_s": 37.72372070502024,
+    "target_iterator_s": 19.19671012100298,
+    "draft_iterator_s": 1.1270801940117963,
+    "preflight_s": 84.24875130300643,
+    "warm_scan_s": 26.93439876602497,
+    "graph_s": 42.94991601095535,
+    "kv_allocation_s": 4.471462813031394,
+    "profiled_tokens": 5940800,
+    "budget_bytes": 39732105728,
+    "wide_bind_s": 4.945188293000683,
+    "ple_bind_s": 3.20593833795283,
+    "draft_bind_s": 0.6699870800366625,
+    "wide_verify_s": 3.6375594900455326,
+    "ple_verify_s": 2.064460124995094,
+    "draft_verify_s": 0.8917302219779231,
+    "full_target_audit_s": 26.104209323006216,
+    "full_draft_audit_s": 1.4653785710106604,
+    "smoke_wall_s": 9.077178506995551,
+    "parallel_tps": [
+      284.92002993625204,
+      270.5501594114495,
+      188.3847287801987,
+      207.2245670711121,
+      241.98347059524082
+    ],
+    "median_tps": 241.98347059524082,
+    "median_accept_length": 3.506849315068493,
+    "median_accept_rate": 0.8310502283105022,
+    "median_verify_count": 73,
+    "correct_drafts": 9979,
+    "proposed_drafts": 12387,
+    "median_request_s": 11.032026456960011,
+    "within_start_output_distinct_counts": {
+      "one": 9,
+      "two": 2
+    }
+  },
+  "residual": {
+    "ready_s": 163.2382494910271,
+    "experiment_s": 321.46833453001454,
+    "weight_s": 23.52883148100227,
+    "target_iterator_s": 4.31901127594756,
+    "draft_iterator_s": 1.4989152980269864,
+    "preflight_s": 0.962128309009131,
+    "warm_scan_s": 64.15079662000062,
+    "graph_s": 42.47534621896921,
+    "kv_allocation_s": 4.907724677992519,
+    "profiled_tokens": 5879808,
+    "budget_bytes": 39324419584,
+    "wide_bind_s": 4.922151863982435,
+    "ple_bind_s": 3.153184857976157,
+    "draft_bind_s": 0.6588392339763232,
+    "wide_verify_s": 3.647687551972922,
+    "ple_verify_s": 2.0629410859546624,
+    "draft_verify_s": 0.8835643079946749,
+    "residual_bind_s": 0.8114526870194823,
+    "full_target_audit_s": 25.475495635997504,
+    "full_draft_audit_s": 1.3518889760016464,
+    "smoke_wall_s": 8.594443536014296,
+    "parallel_tps": [
+      248.0001202488798,
+      332.66004342371554,
+      263.0531625181864,
+      209.18027579150348,
+      246.6240579231943
+    ],
+    "median_tps": 248.0001202488798,
+    "median_accept_length": 3.4594594594594597,
+    "median_accept_rate": 0.8153153153153153,
+    "median_verify_count": 74,
+    "correct_drafts": 9796,
+    "proposed_drafts": 12951,
+    "median_request_s": 9.037607692007441,
+    "within_start_output_distinct_counts": {
+      "one": 9,
+      "three": 1,
+      "five": 1
+    }
+  },
+  "common": {
+    "requests_per_start": 128,
+    "requests_total": 256,
+    "measured_parallel_requests_per_start": 55,
+    "capacity": 5799936,
+    "slots": 11,
+    "context": 524288,
+    "kv_dtype": "fp4_e4m3_block16",
+    "certificate_identity": "902be96771395bb272a7546b796769e2a9f22cbd029bb600e5f28b326539f5a9",
+    "checkpoint_stat_guard": true,
+    "target_slots": 1452,
+    "draft_slots": 42,
+    "storage_bytes_role_local": 62803266002,
+    "all_observed_fields_equal": true,
+    "process_swap_kib": 0,
+    "staging_growth_bytes": 0
+  },
+  "quality": {
+    "original_scored_tokens": 254,
+    "original_greedy_matches": 11,
+    "original_mean_abs": 0.008554189860102111,
+    "original_p95_abs": 0.04805532097816467,
+    "original_max_abs": 0.3118412494659424,
+    "original_disagreement_index": 1,
+    "focused_pairs_matching": 36,
+    "focused_pairs": 36,
+    "affected_index_1_fresh_matches": 6,
+    "affected_index_1_replay_matches": 6,
+    "affected_index_1_each_arm_choices": [
+      11,
+      1
+    ],
+    "focus_cached_tokens_all_zero": true,
+    "measured_batch_output_matches": 49,
+    "measured_batch_output_pairs": 55,
+    "focus_delta_medians": [
+      {
+        "index": 1,
+        "mode": "fresh",
+        "baseline_within": 0.17436440040667853,
+        "residual_within": 0.19358684370915094,
+        "cross_all": 0.1752860036989053
+      },
+      {
+        "index": 1,
+        "mode": "replay",
+        "baseline_within": 0.2078279753526052,
+        "residual_within": 0.1503569334745407,
+        "cross_all": 0.18877383321523666
+      },
+      {
+        "index": 10,
+        "mode": "fresh",
+        "baseline_within": 0.06991951045795129,
+        "residual_within": 0.06297324823502165,
+        "cross_all": 0.07958183404452239
+      },
+      {
+        "index": 10,
+        "mode": "replay",
+        "baseline_within": 0.06586090131447865,
+        "residual_within": 0.08614211011892901,
+        "cross_all": 0.06814916470410445
+      }
+    ]
+  },
+  "quality_equivalence_established": false,
+  "throughput_equivalence_established": false,
+  "limitations": [
+    "Target/draft/client records exactly match execution log; aggregate matches log. Comparison reports all observed fields equal and residual full-state check against 006l passed. Standalone raw role manifests and server logs not supplied in this upload.",
+    "Previous 11-way slowdown did not reproduce: median +2.49%; large within-start variation, two starts only, acceptance counters still vary. No noninferiority claim.",
+    "Original fixed probe 1 disagreement persists. Focused runs use additional top-logprob instrumentation and flush; all reported cached tokens zero even on immediate replay, so no actual cache-hit contrast. Within-arm variability present, cross-arm magnitudes overlap. No established causal diagnosis or production release.",
+    "Audit alters readiness, different certificate state/warm scan, not a speed comparison."
+  ]
+}

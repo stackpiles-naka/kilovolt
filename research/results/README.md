@@ -28,6 +28,7 @@
 - [Experiment 006l: exact observed post-load state](006l-dgx-spark.md) · [curated JSON](006l-dgx-spark.json)
 - [Experiment 006m: source-proven residual image](006m-dgx-spark.md) · [curated JSON](006m-dgx-spark.json)
 - [Experiment 006n: qualified residual serving comparison](006n-dgx-spark.md) · [curated JSON](006n-dgx-spark.json)
+- [Experiment 006o: focused quality and throughput diagnostics](006o-dgx-spark.md) · [curated JSON](006o-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 
