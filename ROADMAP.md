@@ -51,3 +51,5 @@ After Experiment 001, an exploratory <=2 s weight-restore target was set for thi
 [006k serving comparison](research/results/006k-dgx-spark.md) completed: all four starts at full KV capacity, observed median combined weight −11.69%, ready −6.75%, 11-way throughput +3.63%, single −1.64%; limited sample and differing cache states. Next 006l post-load state audit and residual source plan; no production adoption or quality equivalence claim.
 
 [006l state audit](research/results/006l-dgx-spark.md) completed: target/draft 1,494 observed tensor slots, 62.803 GB role-local bytes, metadata/alias/digests all equal; full native KV. Next: 006m source-proven residual native-storage image pilot, then fused residual/graph startup optimization. No broad runtime equivalence or production adoption claim.
+
+[006m residual image](research/results/006m-dgx-spark.md) passed: all 864 candidates / 4.479 GB, 0.765 s direct restore, 154 residual target keys / 545 MB, full 006l observed state equality and full KV. Next 006n qualified non-diagnostic baseline vs residual comparison (mandatory live verification); then graph/JIT startup profiling and remaining fused residual decisions.

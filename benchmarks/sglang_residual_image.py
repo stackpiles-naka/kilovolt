@@ -33,6 +33,8 @@ EVIDENCE = {
     "source-plan.json": ("restore/residual-source-plan.json",
         "c6044eb46316b793d437128674a0ad785265084f728e4605712b18a29fccd5f3"),
 }
+# Exact private pack that passed all 006m native post-load comparisons.
+QUALIFIED_MANIFEST_SHA = "47ec599a1e04ebbc6adc6a3ced066749cf0704b8459f5f4b2a983371d9bc5f6b"
 BASE_KEYS,BASE_BYTES=2583,5936203514
 IGNORED_KEYS,IGNORED_BYTES=1565,912139776
 CANDIDATE_KEYS,CANDIDATE_BYTES=864,4478788576
@@ -352,8 +354,7 @@ def restore(model,sample):
     return report
 
 
-def validate_final(root,out,m,manifest_sha):
-    from benchmarks import sglang_state_audit as audit
+def validate_binding(out,m,manifest_sha):
     binding=json.loads((out/"residual-binding.json").read_text())
     require(binding["status"]=="bound" and binding["manifest_sha256"]==manifest_sha
             and binding["native_storage_identity_preserved"] and
@@ -361,6 +362,120 @@ def validate_final(root,out,m,manifest_sha):
             and all(binding[k]==m[k] for k in ("selected_keys","selected_bytes","remaining_keys","remaining_bytes"))
             and binding["ignored_keys"]==IGNORED_KEYS and binding["ignored_bytes"]==IGNORED_BYTES,
             "residual binding proof mismatch")
+    require(binding["io"]["direct_bytes"]+binding["io"]["buffered_bytes"]==m["selected_bytes"]
+            and binding["cuda_allocated_before"]==binding["cuda_allocated_after"],
+            "residual binding I/O or allocation mismatch")
+    return binding
+
+
+def qualified(m,manifest_sha):
+    require(manifest_sha==QUALIFIED_MANIFEST_SHA and
+            m["selected_keys"]==CANDIDATE_KEYS and m["selected_bytes"]==CANDIDATE_BYTES
+            and m["remaining_keys"]==154 and m["remaining_bytes"]==545275162
+            and not m["rejected"],"only the exact audited 006m residual pack is qualified")
+
+
+def group_proof(rows):
+    """Bind the observed full destination hashes to their canonical paths."""
+    return canonical([[r["path"],r["bytes"],r["sha256"]] for r in rows])
+
+
+def live_group(rows,raw,stage,stream,sample):
+    import torch
+    started=time.perf_counter()
+    actual=[]
+    with torch.cuda.device(0),torch.no_grad(),torch.cuda.stream(stream):
+        try:
+            for r,value in zip(rows,raw,strict=True):
+                h=hashlib.sha256()
+                for start in range(0,r["bytes"],stage.numel()):
+                    end=min(start+stage.numel(),r["bytes"])
+                    piece=sample["cpu_chunk"](value,stage,start,end)
+                    h.update(memoryview(piece.numpy()))
+                sha=h.hexdigest()
+                require(sha==r["sha256"],"residual live SHA256 differs: "+r["path"])
+                actual.append({"path":r["path"],"bytes":r["bytes"],"sha256":sha})
+        finally:
+            stream.synchronize()
+    return {"checksums":len(actual),"verified_bytes":sum(r["bytes"] for r in actual),
+            "proof_sha256":group_proof(actual),"seconds":time.perf_counter()-started}
+
+
+def verify_selected(model,out,sample,stage_factory):
+    """006n: verify ALL substituted residual bytes after native postprocess.
+
+    Only the exact 006m qualified pack may omit the full diagnostic audit.
+    No duplicate model storage; same four pinned staging allocations as wide.
+    """
+    import torch
+    started=time.perf_counter()
+    m=checked_manifest()
+    sha=os.environ["KILOVOLT_RESIDUAL_SHA256"]
+    qualified(m,sha)
+    binding=validate_binding(out,m,sha)
+    params=dict(model.named_parameters(remove_duplicate=False))
+    modules=dict(model.named_modules())
+    counts=collections.Counter(t.untyped_storage()._cdata for t in params.values())
+    before=torch.cuda.memory_allocated()
+    seen=set()
+    jobs=[]
+    for group in m["groups"]:
+        raw=[]
+        for r in group:
+            t=params[r["path"]]
+            mod=modules[r["path"].rsplit(".",1)[0]]
+            sid=t.untyped_storage()._cdata
+            require(type(mod).__module__+"."+type(mod).__qualname__==r["module_type"] and
+                    isinstance(t,torch.nn.Parameter) and str(t.device)=="cuda:0" and
+                    str(t.dtype)==r["dtype"] and list(t.shape)==r["shape"] and
+                    list(t.stride())==r["stride"] and t.is_contiguous() and
+                    bool(t.requires_grad)==r["requires_grad"] and t.storage_offset()==0 and
+                    t.untyped_storage().nbytes()==t.numel()*t.element_size()==r["bytes"] and
+                    sid not in seen and counts[sid]==1,
+                    "residual live descriptor differs: "+r["path"])
+            seen.add(sid)
+            raw.append(sample["byte_view"](t))
+        jobs.append((group,raw))
+    stages=[stage_factory() for _ in range(GROUPS)]
+    require(len({t.untyped_storage()._cdata for t in stages})==GROUPS and
+            all(t.is_pinned() and t.numel()==sample["CHUNK"] for t in stages),
+            "residual verification staging mismatch")
+    streams=[torch.cuda.Stream(device=0) for _ in range(GROUPS)]
+    torch.cuda.synchronize()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=GROUPS) as pool:
+        futures=[pool.submit(live_group,*job,stages[i],streams[i],sample)
+                 for i,job in enumerate(jobs)]
+        rows=[f.result() for f in futures]
+    torch.cuda.synchronize()
+    require(torch.cuda.memory_allocated()==before,"residual live verification changed CUDA allocation")
+    result={"status":"verified","manifest_sha256":sha,"workers":GROUPS,
+            "verified_bytes":sum(row["verified_bytes"] for row in rows),
+            "checksums":sum(row["checksums"] for row in rows),
+            "groups":rows,"staging_bytes":GROUPS*sample["CHUNK"],
+            "seconds":time.perf_counter()-started,
+            "scope":"all selected residual live bytes and native descriptors; 006m full-state audit is the qualification"}
+    validate_selected(result,m,sha)
+    print("KILOVOLT_RESIDUAL_LIVE "+json.dumps(result),flush=True)
+    return result
+
+
+def validate_selected(result,m,manifest_sha):
+    qualified(m,manifest_sha)
+    require(result["status"]=="verified" and result["manifest_sha256"]==manifest_sha and
+            result["workers"]==GROUPS and result["staging_bytes"]==GROUPS*16777216 and
+            result["verified_bytes"]==m["selected_bytes"] and
+            result["checksums"]==m["selected_keys"] and len(result["groups"])==GROUPS,
+            "incomplete residual live verification")
+    for row,group in zip(result["groups"],m["groups"],strict=True):
+        require(row["checksums"]==len(group) and
+                row["verified_bytes"]==sum(r["bytes"] for r in group) and
+                row["proof_sha256"]==group_proof(group),
+                "residual live group proof differs")
+
+
+def validate_final(root,out,m,manifest_sha):
+    from benchmarks import sglang_state_audit as audit
+    binding=validate_binding(out,m,manifest_sha)
     roles={}
     for role in ("target","draft"):
         ref=json.loads((root/f"reference-{role}.json").read_text())

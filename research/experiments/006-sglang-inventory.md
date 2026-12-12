@@ -118,3 +118,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006m: source-proven residual native-storage image
 
 [006l exact observed state and 006m protocol](../results/006l-dgx-spark.md). All 1,494 observed slots and 62.803 GB role-local storage equal. Build compact four-part private residual image for 864 metadata candidates (4.479 GB), prove source digest against 006l native data, retain rejected/fused/derived-loading inputs, skip pinned target MTP ignores, bind native destinations via existing direct4 workers. Require full original state comparison and full KV capacity in one diagnostic start before performance evaluation.
+
+### 006n: qualified residual serving comparison
+
+[006m results and 006n protocol](../results/006m-dgx-spark.md). All 864 candidates passed; 154 residual keys / 545 MB remain. Exact audited pack may use mandatory four-worker live residual SHA-256 instead of all-state diagnostic audit. Run B-R-R-B under 006k matched warm-scan protocol, first baseline certificate miss and all later hits; report ready/weight, graph, quality and throughput separately. No graph or production changes.

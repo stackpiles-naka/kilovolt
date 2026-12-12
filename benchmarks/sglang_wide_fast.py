@@ -714,6 +714,11 @@ def verify_live(model,out):
         del stage
     verify_seconds=time.perf_counter()-started
     ple_result=ple_module()["verify"](model,globals()) if ple_enabled() else None
+    residual_result=None
+    if residual_enabled() and os.environ.get("KILOVOLT_STATE_AUDIT")!="1":
+        require(workers==4,"qualified residual verification requires four workers")
+        residual_result=residual_module()["verify_selected"](model,out,sample,stage_factory)
+        sample["write_report"](out/"residual-live.json",residual_result)
     after=snapshot()
     trim=reclaim()
     final=snapshot()
@@ -738,6 +743,7 @@ def verify_live(model,out):
             "memory_before_verification":before,"memory_after_verification":after,
             "reclaim":trim,"memory_after_reclaim":final,
             "verification_staging":staging,
+            **({"residual_live":residual_result} if residual_result is not None else {}),
             "scope":"one final live SHA256 readback; no checkpoint reread in startup verification"}
 
 

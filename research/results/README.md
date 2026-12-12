@@ -26,6 +26,7 @@
 - [Experiment 006j-r5: native budget trace and two full-capacity starts](006j-r5-dgx-spark.md) · [curated JSON](006j-r5-dgx-spark.json)
 - [Experiment 006k: matched-protocol H4R vs restored serving](006k-dgx-spark.md) · [curated JSON](006k-dgx-spark.json)
 - [Experiment 006l: exact observed post-load state](006l-dgx-spark.md) · [curated JSON](006l-dgx-spark.json)
+- [Experiment 006m: source-proven residual image](006m-dgx-spark.md) · [curated JSON](006m-dgx-spark.json)
 
 Publish sanitized machine-readable data and a short interpretation under each experiment ID. Keep failed runs and negative results; link exact code revision, commands and benchmark configuration. Distinguish local storage cold starts, warm page cache, host-resident and device-resident conditions.
 

@@ -225,10 +225,12 @@ def main():
     p.add_argument("--state-audit",action="store_true",
                    help="006l: logical post-load state digest and residual source plan (no extended performance client)")
     p.add_argument("--residual-image",type=pathlib.Path,
-                   help="006m: exact source-proven target residual image; requires full state audit")
+                   help="006m/006n: exact source-proven target residual image; unaudited diagnostic runs require the qualified 006m pack")
     args = p.parse_args()
-    if args.residual_image is not None and (not args.state_audit or args.serving_compare!="restore"):
-        p.error("residual image pilot requires --serving-compare restore --state-audit")
+    if args.residual_image is not None and args.serving_compare!="restore":
+        p.error("residual image requires --serving-compare restore")
+    if args.residual_image is not None and not args.state_audit and not args.require_certification_cache_hit:
+        p.error("qualified residual comparison requires a certification cache hit")
     if args.state_audit and args.serving_compare is None:
         p.error("state audit requires --serving-compare")
     h4r=args.serving_compare=="h4r"
@@ -295,7 +297,7 @@ def main():
         experiment=status["experiment"]
         status["state_audit_enabled"]=True
     if args.residual_image is not None:
-        experiment=status["experiment"]="006m-residual"
+        experiment=status["experiment"]="006m-residual" if args.state_audit else "006n-residual"
     cid = None
     experiment_start = time.monotonic()
     try:
@@ -332,6 +334,8 @@ def main():
             from benchmarks import sglang_residual_image as residual
             residual_root=args.residual_image.resolve(strict=True)
             residual_manifest,residual_sha,residual_before=residual.validate_pack(residual_root,weights)
+            if not args.state_audit:
+                residual.qualified(residual_manifest,residual_sha)
             status["residual_image"]={k:residual_manifest[k] for k in (
                 "selected_keys","selected_bytes","remaining_keys","remaining_bytes")}
             status["residual_image"].update(manifest_sha256=residual_sha,
@@ -852,6 +856,22 @@ def main():
                         status["residual_source_plan"]={k:plan[k] for k in ("status","keys","bytes","scope")}
                 else:
                     comparison.validate(status["serving_comparison"])
+                    if residual_manifest is not None:
+                        selected=status["target"]["selective"]
+                        if (selected["materialized_bytes"]!=residual_manifest["remaining_bytes"] or
+                            sum(row["retained_keys"] for row in selected["shard_materialization"])
+                                !=residual_manifest["remaining_keys"] or
+                            residual.signatures(residual_root)!=residual_before):
+                            raise RuntimeError("qualified residual coverage or input identity changed")
+                        binding=residual.validate_binding(out,residual_manifest,residual_sha)
+                        live=json.loads((out/"residual-live.json").read_text())
+                        residual.validate_selected(live,residual_manifest,residual_sha)
+                        if live!=status["target"]["residual_live"]:
+                            raise RuntimeError("residual live report mismatch")
+                        status["residual_image"]["stat_guard_passed"]=True
+                        status["residual_image"]["verification"]={
+                            "status":"verified","binding":binding,"live":live,
+                            "qualification":"exact 006m full-observed-state pack"}
             if cache_identity is not None:
                 if cert_cache.identity(weights,args.wide_rebind,args.mtp_rebind,
                                        IMAGE,cache_identity["command"],docker=docker)!=cache_identity:

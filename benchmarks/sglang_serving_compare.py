@@ -249,16 +249,106 @@ def aggregate(root):
     return out
 
 
-if __name__=="__main__":
-    if len(sys.argv)==3 and sys.argv[1]=="--aggregate":
+
+
+RESIDUAL_PHASES=("baseline1","residual1","residual2","baseline2")
+
+
+def aggregate_residual(root):
+    """Same warm-scan protocol as 006k, isolating the 006m addition."""
+    from benchmarks import sglang_residual_image as residual
+    runs={}
+    failures={}
+    for phase in RESIDUAL_PHASES:
         try:
-            report=aggregate(Path(sys.argv[2]))
+            s=json.loads((root/phase/"summary.json").read_text())
+            use_residual=phase.startswith("residual")
+            require(s["status"]=="completed" and s["client"]["kv_capacity_gate"] and
+                    s["comparison_arm"]=="restore" and not s.get("state_audit_enabled") and
+                    s["restore_io"]=="direct4" and s["verify_workers"]==4 and
+                    s["checkpoint_stat_guard_passed"],"strict restore comparison gate failed")
+            check_info(s["client"]["server_info"])
+            validate(s["serving_comparison"])
+            cert=s["certification_cache"]
+            require(cert["mode"]==("miss" if phase=="baseline1" else "hit") and
+                    cert["input_stat_guard_passed"] and
+                    s["comparison_warm_scan"]["checkpoint_sha256"]==residual.CHECKPOINT_SHA,
+                    "unexpected cache/warm-scan protocol")
+            if use_residual:
+                ri=s["residual_image"]
+                live=ri["verification"]["live"]
+                require(ri["manifest_sha256"]==residual.QUALIFIED_MANIFEST_SHA and
+                        ri["stat_guard_passed"] and ri["verification"]["status"]=="verified" and
+                        live["status"]=="verified" and live["verified_bytes"]==residual.CANDIDATE_BYTES and
+                        live["checksums"]==residual.CANDIDATE_KEYS and
+                        s["target"]["selective"]["materialized_bytes"]==545275162,
+                        "qualified residual verification incomplete")
+            else:
+                require("residual_image" not in s and
+                        s["target"]["selective"]["materialized_bytes"]==residual.BASE_BYTES,
+                        "unexpected baseline configuration")
+            if runs:
+                first=next(iter(runs.values()))
+                require(all(s[k]==first[k] for k in ("image","config_sha256","wide_index_sha256",
+                                                     "mtp_manifest_sha256","patched_source_sha256")) and
+                        cert["identity_sha256"]==first["certification_cache"]["identity_sha256"],
+                        "comparison identities differ")
+            runs[phase]=s
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError) as exc:
+            failures[phase]=type(exc).__name__+": "+str(exc)
+    out={"status":"completed" if len(runs)==4 else "incomplete","qualified_runs":list(runs),
+         "failures":failures,"runs":{},"arms":{},"pairs":{},
+         "scope":"matched warm-scan server timings; baseline1 seeds certificate; preflight and scan separate; not cold start or full task accuracy"}
+    for name,s in runs.items():
+        info=s["client"]["server_info"]["startup_time"]
+        report=s["serving_comparison"]
+        row={"ready_seconds":s["server_ready_seconds"],
+             "weight_seconds":info["load_weight"],"target_graph_seconds":info["cuda_graph"]["target_verify"],
+             "kv_allocation_seconds":info["kv_cache_allocation"],
+             "target_iterator_seconds":s["target"]["selective"]["iterator_elapsed_seconds"],
+             "draft_iterator_seconds":s["draft"]["selective"]["iterator_elapsed_seconds"],
+             "certificate_mode":s["certification_cache"]["mode"],
+             "certificate_seconds":s["certification_cache"]["preflight_wall_seconds"],
+             "warm_scan_seconds":s["comparison_warm_scan"]["fingerprint_seconds"],
+             "experiment_seconds":s["experiment_wall_seconds"],
+             "single_tps":report["performance"]["1"]["median_output_tokens_per_second"],
+             "parallel11_tps":report["performance"]["11"]["median_output_tokens_per_second"],
+             "long_wall_seconds":report["long_input"]["wall_seconds"]}
+        if name.startswith("residual"):
+            v=s["residual_image"]["verification"]
+            row["residual_restore_seconds"]=v["binding"]["seconds"]
+            row["residual_live_verify_seconds"]=v["live"]["seconds"]
+        out["runs"][name]=row
+    for arm in ("baseline","residual"):
+        rows=[row for name,row in out["runs"].items() if name.startswith(arm)]
+        if not rows:
+            continue
+        keys=("ready_seconds","weight_seconds","target_graph_seconds","target_iterator_seconds",
+              "single_tps","parallel11_tps","long_wall_seconds")
+        hits=[row for row in rows if row["certificate_mode"]=="hit"]
+        out["arms"][arm]={"starts":len(rows),"cache_hit_starts":len(hits),
+                         "medians":{k:statistics.median(row[k] for row in rows) for k in keys},
+                         "hit_only_medians":{k:statistics.median(row[k] for row in hits)
+                                             for k in keys} if hits else {}}
+    for i,a in enumerate(runs):
+        for b in list(runs)[i+1:]:
+            out["pairs"][a+"_"+b]=compare_probes(
+                runs[a]["serving_comparison"]["fixed_input_probes"],
+                runs[b]["serving_comparison"]["fixed_input_probes"])
+    return out
+
+
+if __name__=="__main__":
+    if len(sys.argv)==3 and sys.argv[1] in ("--aggregate","--aggregate-residual"):
+        try:
+            fn=aggregate_residual if sys.argv[1]=="--aggregate-residual" else aggregate
+            report=fn(Path(sys.argv[2]))
         except Exception as exc:
             report={"status":"failed","error":type(exc).__name__+": "+str(exc)}
         print(json.dumps(report,indent=2,allow_nan=False))
         raise SystemExit(0 if report["status"]=="completed" else 2)
     if len(sys.argv)!=1:
-        raise SystemExit("usage: sglang_serving_compare.py [--aggregate RUN_ROOT]")
+        raise SystemExit("usage: sglang_serving_compare.py [--aggregate|--aggregate-residual RUN_ROOT]")
     result=run_client()
     validate(result)
     print(PREFIX+json.dumps(result,separators=(",",":"),allow_nan=False),flush=True)

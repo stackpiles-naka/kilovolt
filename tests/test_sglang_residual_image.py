@@ -48,3 +48,23 @@ class ResidualImageTests(unittest.TestCase):
               (path,"model.language_model.layers.3.self_attn.o_proj.weight")]}
         with self.assertRaisesRegex(ValueError,"duplicate residual destination"):
             r.classify(plan,ref)
+
+
+    def test_qualified_live_proof_rejects_wrong_pack_or_group(self):
+        groups=[[{"path":f"p{i}","bytes":r.CANDIDATE_BYTES//4,"sha256":"a"*64}]
+                for i in range(4)]
+        m={"selected_keys":r.CANDIDATE_KEYS,"selected_bytes":r.CANDIDATE_BYTES,
+           "remaining_keys":154,"remaining_bytes":545275162,"rejected":[],"groups":groups}
+        sha=r.QUALIFIED_MANIFEST_SHA
+        r.qualified(m,sha)
+        with self.assertRaisesRegex(ValueError,"exact audited"):
+            r.qualified(m,"0"*64)
+        result={"status":"verified","manifest_sha256":sha,"workers":4,
+                "staging_bytes":4*16777216,"verified_bytes":r.CANDIDATE_BYTES,
+                "checksums":r.CANDIDATE_KEYS,"groups":[
+                    {"checksums":len(g),"verified_bytes":sum(x["bytes"] for x in g),
+                     "proof_sha256":r.group_proof(g)} for g in groups]}
+        r.validate_selected(result,m,sha)
+        result["groups"][0]["proof_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"group proof differs"):
+            r.validate_selected(result,m,sha)
