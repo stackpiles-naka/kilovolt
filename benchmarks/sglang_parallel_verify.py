@@ -53,7 +53,7 @@ def gpu_layer(job,stage,stream,wide,sample):
             "verified_blocks":len(actual["blocks"]),"seconds":time.perf_counter()-t}
 
 
-def verify_wide(layers,index,wide,sample):
+def verify_wide(layers,index,wide,sample,stage_factory):
     import torch
     started=time.perf_counter()
     seen=set()
@@ -68,9 +68,8 @@ def verify_wide(layers,index,wide,sample):
                 all(str(x.device)=="cuda:0" for x in raw),"unexpected live device")
         jobs.append((i,actual,raw,expected))
     require(len(jobs)==40,"incomplete live layer plan")
-    stages=[torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
-            for _ in range(WORKERS)]
-    require(all(s.is_pinned() for s in stages) and
+    stages=[stage_factory() for _ in range(WORKERS)]
+    require(all(s.is_pinned() and s.numel()==sample["CHUNK"] for s in stages) and
             len({s.untyped_storage()._cdata for s in stages})==WORKERS,
             "verification staging identity")
     streams=[torch.cuda.Stream(device=0) for _ in range(WORKERS)]

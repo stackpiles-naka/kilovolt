@@ -105,15 +105,28 @@ def totals(rows):
     return out
 
 
+def allocate_gpu_stage():
+    """The identical allocation request for restore and final readback.
+
+    The sliced tensor owns a reference to its backing storage. Reusing the
+    exact size class lets the PyTorch host allocator reuse its idle blocks;
+    actual reuse is measured, not assumed.
+    """
+    import torch
+    backing=torch.empty(CHUNK+ALIGNMENT-1,dtype=torch.uint8,device="cpu",pin_memory=True)
+    start=(-backing.data_ptr())%ALIGNMENT
+    stage=backing[start:start+CHUNK]
+    require(stage.is_pinned() and stage.data_ptr()%ALIGNMENT==0 and
+            stage.numel()==CHUNK,"unaligned pinned staging")
+    return stage
+
+
 def gpu_file(path,manifest,destinations):
     import torch
     # Own one private pinned staging allocation and one CUDA stream. All
     # destinations were validated and allocated on the scheduler thread.
     with torch.cuda.device(0),torch.no_grad():
-        backing=torch.empty(CHUNK+ALIGNMENT-1,dtype=torch.uint8,device="cpu",pin_memory=True)
-        start=(-backing.data_ptr())%ALIGNMENT
-        stage=backing[start:start+CHUNK]
-        require(stage.is_pinned() and stage.data_ptr()%ALIGNMENT==0,"unaligned pinned staging")
+        stage=allocate_gpu_stage()
         stream=torch.cuda.Stream(device=0)
         extents=[io.Extent(b["offset"],b["nbytes"],b["sha256"]) for b in manifest["blocks"]]
         require(len(destinations)==len(extents),"destination extent count")

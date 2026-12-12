@@ -658,11 +658,22 @@ def verify_live(model,out):
     workers=int(os.environ.get("KILOVOLT_VERIFY_WORKERS","1"))
     require(workers in (1,4),"unsupported verification worker count")
     verify_metrics=None
+    if os.environ.get("KILOVOLT_RESTORE_IO","legacy")=="direct4":
+        reader=runpy.run_path(str(PROBE/"parallel_restore.py"))
+        require(reader["CHUNK"]==sample["CHUNK"],"restore/verification stage size differs")
+        stage_factory=reader["allocate_gpu_stage"]
+        stage_request_bytes=reader["CHUNK"]+reader["ALIGNMENT"]-1
+        stage_policy="reuse-direct4-allocation-class"
+    else:
+        def stage_factory():
+            return torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
+        stage_request_bytes=sample["CHUNK"]
+        stage_policy="legacy"
     if workers==4:
         parallel=runpy.run_path(str(PROBE/"parallel_verify.py"))
-        results,verify_metrics=parallel["verify_wide"](layers,index,wide,sample)
+        results,verify_metrics=parallel["verify_wide"](layers,index,wide,sample,stage_factory)
     else:
-        stage=torch.empty(sample["CHUNK"],dtype=torch.uint8,device="cpu",pin_memory=True)
+        stage=stage_factory()
         seen=set()
         results=[]
         for i,layer in enumerate(layers):
@@ -682,6 +693,17 @@ def verify_live(model,out):
     ple_result=ple_module()["verify"](model,globals()) if ple_enabled() else None
     after=snapshot()
     trim=reclaim()
+    final=snapshot()
+    cache_before=before.get("pinned_allocator_stats",{}).get("allocated_bytes.current")
+    cache_after=after.get("pinned_allocator_stats",{}).get("allocated_bytes.current")
+    cache_final=final.get("pinned_allocator_stats",{}).get("allocated_bytes.current")
+    staging={"policy":stage_policy,"request_bytes_per_worker":stage_request_bytes,
+             "workers":workers,"logical_staging_bytes":workers*sample["CHUNK"],
+             "pinned_cache_before_bytes":cache_before,"pinned_cache_after_bytes":cache_after,
+             "pinned_cache_after_reclaim_bytes":cache_final,
+             "pinned_cache_growth_bytes":None if cache_before is None or cache_final is None
+                                         else cache_final-cache_before}
+    print("KILOVOLT_VERIFY_STAGING",json.dumps(staging,sort_keys=True),flush=True)
     return {"status":"verified","verified_sample_bytes":TOTAL_BYTES,
             "ple":ple_result,
             "gpu_bytes_bound":TOTAL_BYTES,"verified_layers":40,"linear_layers":30,
@@ -691,7 +713,8 @@ def verify_live(model,out):
             "verification_seconds":verify_seconds,"layers":results,
             "verification_workers":workers,"parallel_verification":verify_metrics,
             "memory_before_verification":before,"memory_after_verification":after,
-            "reclaim":trim,"memory_after_reclaim":snapshot(),
+            "reclaim":trim,"memory_after_reclaim":final,
+            "verification_staging":staging,
             "scope":"one final live SHA256 readback; no checkpoint reread in startup verification"}
 
 

@@ -1,0 +1,110 @@
+{
+  "experiment": "006j-r2-verify4",
+  "date": "2026-12-12",
+  "code_revision": "42dd8c9c8891428da227d4ac48c401cc5177419b",
+  "status": "partial",
+  "reason": "serial completed; parallel4 all selected live verification and smoke passed, strict capacity gate failed",
+  "source_sha256": {
+    "execution": "8b60f18ba08d6c0e5356c9298608e41ffd4b7a2ba25299f6227219408af1e734",
+    "serial": "463c23aadfa5359ee8848d0b81bb13c2d4ba6774c110096762dda7eede919341",
+    "parallel4": "e332ba420146d05f285ecd9037d38b1940b7738a580566c0bf669356838d11be",
+    "serial_server": "5efa5c5ac05a837398aab7483ef062c14677822eb64f4f8b2c2d81a69ee6af5a",
+    "parallel4_server": "1e912a346c569954324ce585e835b952a22843bae97ba158fdbae640f27daa47"
+  },
+  "identity_sha256": "c824bcb4ef8b988ff61f4fb9ecf1b08bf9024e40bb18769ee7adf4807a04edae",
+  "serial": {
+    "status": "completed",
+    "exit": 0,
+    "preflight_s": 0.7190587230143137,
+    "wide_bind_s": 4.8330169540131465,
+    "ple_bind_s": 3.1715629739919677,
+    "wide_verify_s": 14.159429277002346,
+    "ple_verify_s": 8.224003914976493,
+    "draft_verify_s": 1.2152311090030707,
+    "weight_timer_s": 37.481214144965634,
+    "ready_s": 168.88659034395823,
+    "experiment_wall_s": 189.66541141300695,
+    "kv_tokens": 5799936,
+    "kv_gate": true,
+    "target_iterator_s": 19.770505233027507,
+    "draft_iterator_s": 1.2633337010047399,
+    "batch_wall_s": 8.79921364801703,
+    "host_memavailable_start_kib": 124261836,
+    "host_memavailable_before_verify_kib": 60596352,
+    "host_memavailable_after_target_kib": 60667376,
+    "host_memavailable_after_draft_kib": 57695144,
+    "pinned_before_verify_bytes": 134217737,
+    "pinned_after_target_bytes": 150994953,
+    "pinned_after_draft_bytes": 150994953,
+    "draft_weight_end_avail_engine_gb": 54.62,
+    "graph_s": [
+      43.7291151949903,
+      2.8564904070226476,
+      0.4706280539976433
+    ],
+    "kv_allocate_s": 5.127581543987617
+  },
+  "parallel4": {
+    "status": "failed",
+    "exit": 1,
+    "preflight_s": 0.8019422969664447,
+    "wide_bind_s": 4.79687834699871,
+    "ple_bind_s": 3.171643175999634,
+    "wide_verify_s": 3.6506238029687665,
+    "ple_verify_s": 2.062512810982298,
+    "draft_verify_s": 0.8555206860182807,
+    "weight_timer_s": 31.04435568396002,
+    "ready_s": 138.89798994903686,
+    "experiment_wall_s": null,
+    "kv_tokens": 5793024,
+    "kv_gate": false,
+    "profiled_tokens": 5793024,
+    "target_iterator_s": 14.262049394950736,
+    "draft_iterator_s": 1.150783452030737,
+    "batch_wall_s": 8.71318635501666,
+    "host_memavailable_start_kib": 124074068,
+    "host_memavailable_before_verify_kib": 60056880,
+    "host_memavailable_after_target_kib": 60115692,
+    "host_memavailable_after_draft_kib": 56628304,
+    "pinned_before_verify_bytes": 134217737,
+    "pinned_after_target_bytes": 201326601,
+    "pinned_after_draft_bytes": 201326601,
+    "draft_weight_end_avail_engine_gb": 53.99,
+    "graph_s": [
+      40.538641416002065,
+      2.6275307050091214,
+      0.456882897997275
+    ],
+    "kv_allocate_s": 3.138035558979027
+  },
+  "both": {
+    "verified_selected_bytes": 55025866368,
+    "wide_checksums": 280,
+    "ple_checksums": 128,
+    "target_cuda_allocated_reserved_inactive": [
+      39140939264,
+      39401291776,
+      260352512
+    ],
+    "draft_cuda_allocated_reserved_inactive": [
+      42087341568,
+      42240835584,
+      153494016
+    ],
+    "pinned_active_after_draft_bytes": 0,
+    "process_swap_kib": 0,
+    "checkpoint_stat_guard_passed": true,
+    "requests_completed": 14,
+    "max_running_requests": 11,
+    "context_length": 524288,
+    "kv_dtype": "fp4_e4m3_block16"
+  },
+  "limitations": [
+    "Both target/draft/client objects exactly agree with execution log.",
+    "Native log explicitly confirms lower profiled limit, not a weight verification failure.",
+    "Parallel verifier retains 48 MiB more cached host allocator memory; other system availability variation is larger, and earlier serial arm also failed. Causality not established.",
+    "Single ordered pair, capacity differed and residual native iterator time differed; ready improvement is diagnostic only.",
+    "TileLang reports possible logits data races on both paths, not attributed to restore; output equivalence remains to be tested.",
+    "No production change."
+  ]
+}

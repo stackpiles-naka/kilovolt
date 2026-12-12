@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import MagicMock, patch
+import sys
 
 from benchmarks import io_profile as io, sglang_parallel_restore as p
 
@@ -54,3 +56,22 @@ class ParallelRestoreReaderTests(unittest.TestCase):
             self.assertGreater(expected,0)
             self.assertEqual(stats["direct_bytes"],expected)
             self.assertEqual(stats["buffered_bytes"],stats["bytes"]-expected)
+
+
+class StageAllocationTests(unittest.TestCase):
+    def test_shared_aligned_request(self):
+        # Test the real factory's allocation size and alignment/slice
+        # contract without importing CUDA or torch in the CPU-only CI.
+        torch=MagicMock()
+        backing=torch.empty.return_value
+        backing.data_ptr.return_value=p.ALIGNMENT+17
+        stage=backing.__getitem__.return_value
+        stage.is_pinned.return_value=True
+        stage.data_ptr.return_value=2*p.ALIGNMENT
+        stage.numel.return_value=p.CHUNK
+        with patch.dict(sys.modules,{"torch":torch}):
+            self.assertIs(p.allocate_gpu_stage(),stage)
+        torch.empty.assert_called_once_with(p.CHUNK+p.ALIGNMENT-1,
+                                           dtype=torch.uint8,device="cpu",pin_memory=True)
+        backing.__getitem__.assert_called_once_with(
+            slice(p.ALIGNMENT-17,p.ALIGNMENT-17+p.CHUNK))

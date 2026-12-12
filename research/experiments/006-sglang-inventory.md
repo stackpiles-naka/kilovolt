@@ -94,3 +94,7 @@ Keep all image ownership and permissions unchanged. Use the exact pinned Docker 
 ### 006j-r2: resume after serial capacity gate
 
 [Initial attempt and retry protocol](../results/006j-attempt-dgx-spark.md). Seed passed; serial cache hit verified selected bytes but failed strict capacity (5,765,248 rather than 5,799,936); parallel4 did not start. Reuse the completed certificate on the exact tested runtime revision. Run both comparison arms independently, retain exit status and server log, keep all gates. No code change pending the actual parallel test or a repeated native capacity shortfall.
+
+### 006j-r3: reuse readback allocation size class
+
+[006j-r2 measurements and protocol](../results/006j-r2-dgx-spark.md). All parallel live hashes passed, target verification 22.38 to 5.71 s. Native profiler allocated 5,793,024 instead of 5,799,936. Reuse direct4 aligned staging allocation class in both verification modes; record actual cache growth. Inspect exact installed sizing source in a read-only CPU-only container. Reseed certificate due to runtime code change. No capacity override or inference change.

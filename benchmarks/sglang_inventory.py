@@ -630,6 +630,14 @@ def main():
                             metrics["bytes"]!=size or metrics["checksums"]!=n or
                             metrics["direct_bytes"]!=size-edges or metrics["buffered_bytes"]!=edges):
                             raise RuntimeError("incomplete direct4 restore coverage")
+                if args.restore_io=="direct4":
+                    staging=status["target"]["verification_staging"]
+                    if (staging["policy"]!="reuse-direct4-allocation-class" or
+                        staging["workers"]!=args.verify_workers or
+                        staging["logical_staging_bytes"]!=args.verify_workers*16777216 or
+                        staging["request_bytes_per_worker"]!=
+                            status["target"]["binding"]["direct_io"]["staging_limit_bytes"]//4):
+                        raise RuntimeError("unexpected verification staging policy")
                 if args.verify_workers==4:
                     for report,size,n in ((status["target"],33739904640,280),
                                           (status["target"]["ple"],20480458752,128)):
